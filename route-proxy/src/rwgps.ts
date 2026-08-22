@@ -1,3 +1,4 @@
+import type { Env } from "./env";
 import type { Point } from "./geo";
 import { mapTurn } from "./turns";
 

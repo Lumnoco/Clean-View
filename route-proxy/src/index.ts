@@ -1,14 +1,9 @@
+import type { Env } from "./env";
 import { simplify, withDistances } from "./geo";
 import { encodePoints, POINT_BYTES } from "./encode";
 import { getRoute, listRoutes, HttpError } from "./rwgps";
 
-export interface Env {
-  RWGPS_API_KEY: string;
-  RWGPS_AUTH_TOKEN: string;
-  PROXY_TOKEN: string;
-  CHUNK_POINTS: string;
-  SIMPLIFY_TOLERANCE_M: string;
-}
+export type { Env };
 
 /**
  * Re-serves RideWithGPS routes in a shape an Edge 540 can actually swallow.
