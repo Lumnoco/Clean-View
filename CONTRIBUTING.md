@@ -45,6 +45,11 @@ tested, which is exactly why core is kept free of UI.
   field is a hard crash, not a null, and fields differ between devices.
 - Persisted setting ids are stable numbers. Append new ones; never renumber, or
   you silently rearrange someone's screen.
+- **Never call `WatchUi.requestUpdate()` on a `MapView`/`MapTrackView`.** The SDK
+  already drives `onUpdate()` at 1 Hz for map views. Forcing a second repaint
+  exhausts the tile pipeline: the map renders for a few seconds, then paints its
+  empty state over the whole screen — silently, with no error, while `onUpdate`
+  keeps running. Drive state from a timer; let the SDK own the render cadence.
 - Measure font metrics at runtime rather than assuming. Reported heights include
   large internal leading — `FONT_NUMBER_THAI_HOT` reports 209px on a 454px
   screen while its glyphs occupy about 88px.
