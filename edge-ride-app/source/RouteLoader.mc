@@ -20,12 +20,38 @@ class RouteLoader extends RouteListener {
         _view.setStatus("ROUTE " + (chunk + 1).toString() + "/" + total.toString());
     }
 
+    private var _pending as Array<Numeric> or Null = null;
+    private var _pendingCues as Array or Null = null;
+
+    //! Stashed, not applied. Building a route runs Douglas-Peucker plus a
+    //! ~4000-sample climb profile, which exceeds the Connect IQ watchdog when
+    //! done inside the network callback that delivered the last chunk. Applying
+    //! it on the next tick gives that work a callback of its own.
     public function onRouteLoaded(name as String, coords as Array<Numeric>, cues as Array) as Void {
+        _pending = coords;
+        _pendingCues = cues;
+        _view.setStatus("BUILDING ROUTE");
+    }
+
+    public function hasPending() as Boolean {
+        return _pending != null;
+    }
+
+    //! Call from the app tick. Returns true when it did the work.
+    public function applyPending() as Boolean {
+        if (_pending == null) { return false; }
+
+        var coords = _pending as Array<Numeric>;
+        var cues = _pendingCues;
+        _pending = null;
+        _pendingCues = null;
+
         // Elevation arrives interleaved with each point, so the climb profile
         // cannot end up off by one against the geometry.
         _state.loadRouteWithElevation(coords, null);
-        _state.loadCues(cues);
+        _state.loadCues((cues == null) ? [] : cues as Array);
         _view.setStatus(null);
+        return true;
     }
 
     public function onRouteError(message as String) as Void {

@@ -67,7 +67,12 @@ class RideView extends WatchUi.MapTrackView {
     //! downloads, proxy errors. Null clears it.
     public function setStatus(text as String or Null) as Void {
         _status = text;
-        WatchUi.requestUpdate();
+        // Guarded: setStatus can be called before the view is on screen, and a
+        // repaint request at that point is not valid.
+        try {
+            WatchUi.requestUpdate();
+        } catch (e) {
+        }
     }
 
     //! Rebuild the route line only when core reports a new window; rebuilding a

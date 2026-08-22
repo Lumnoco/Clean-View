@@ -15,6 +15,7 @@ class RideApp extends Application.AppBase {
     private var _rider as DemoRide.Rider or Null;
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
+    private var _pendingRouteList as Boolean = false;
 
     public function initialize() {
         AppBase.initialize();
@@ -37,10 +38,11 @@ class RideApp extends Application.AppBase {
         _loader = new RouteLoader(_state, _view);
 
         if ((_client as RouteClient).isConfigured()) {
-            // Real routes: ask the proxy what is available and let the rider
-            // choose at the trailhead.
+            // Deferred to the first tick, not started here: a web request from
+            // getInitialView runs before the view is on screen and the app is
+            // fully started, which takes the app down with a Connect IQ error.
+            _pendingRouteList = true;
             _view.setStatus("LOADING ROUTES");
-            (_client as RouteClient).listRoutes(method(:onRoutes));
         } else {
             // No proxy configured — fall back to the built-in demo so the app
             // is still explorable, and say so rather than looking broken.
@@ -66,6 +68,24 @@ class RideApp extends Application.AppBase {
     //! then paints its empty state over everything.
     public function onTick() as Void {
         if (_state == null) { return; }
+
+        // Apply a downloaded route before anything else this tick, and do
+        // nothing else afterwards: the build is the heaviest work the app does.
+        if (_loader != null && (_loader as RouteLoader).hasPending()) {
+            (_loader as RouteLoader).applyPending();
+            return;
+        }
+
+        if (_pendingRouteList) {
+            _pendingRouteList = false;
+            try {
+                (_client as RouteClient).listRoutes(method(:onRoutes));
+            } catch (e) {
+                // Never let a route problem take the ride down: the rest of the
+                // app is useful without one.
+                (_view as RideView).setStatus("ROUTE LIST FAILED");
+            }
+        }
 
         var info = Activity.getActivityInfo();
         var speed = null;
@@ -102,7 +122,11 @@ class RideApp extends Application.AppBase {
 
     public function onRoutePicked(id as Number) as Void {
         if (_client == null || _loader == null) { return; }
-        (_client as RouteClient).load(id, _loader as RouteLoader);
+        try {
+            (_client as RouteClient).load(id, _loader as RouteLoader);
+        } catch (e) {
+            (_view as RideView).setStatus("ROUTE LOAD FAILED");
+        }
     }
 
     //! An empty setting is treated as absent, so a blank field in Connect

@@ -279,15 +279,24 @@ module Core {
             if (hw < 1) { hw = 1; }
             if (count <= 2) { return raw; }
 
+            // Prefix sums rather than re-adding the window at every sample.
+            // The naive form is O(n x window) and tripped the Connect IQ
+            // watchdog ("Code Executed Too Long") on a 102 km route, which
+            // resamples to a 4000-point grid. This is O(n) and gives the same
+            // answer.
+            var prefix = new [count + 1] as Array<Float>;
+            prefix[0] = 0.0;
+            for (var i = 0; i < count; i++) {
+                prefix[i + 1] = prefix[i] + raw[i];
+            }
+
             var out = new [count] as Array<Float>;
             for (var i = 0; i < count; i++) {
                 var from = i - hw;
                 var to = i + hw;
                 if (from < 0) { from = 0; }
                 if (to > count - 1) { to = count - 1; }
-                var sum = 0.0;
-                for (var k = from; k <= to; k++) { sum += raw[k]; }
-                out[i] = (sum / (to - from + 1)).toFloat();
+                out[i] = ((prefix[to + 1] - prefix[from]) / (to - from + 1)).toFloat();
             }
             return out;
         }
