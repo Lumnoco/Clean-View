@@ -21,6 +21,7 @@ class RideView extends WatchUi.MapTrackView {
     //! lands. Remove once Core.radarTargets() is real.
     private var _fakeRadar as Number = -1;
     private var _fakeGear as Number = -1;
+    private var _fakeSpeed as Float or Null = null;
 
     public function initialize(state as Core.RideState) {
         MapTrackView.initialize();
@@ -43,6 +44,10 @@ class RideView extends WatchUi.MapTrackView {
 
     public function setFakeGear(index as Number) as Void {
         _fakeGear = index;
+    }
+
+    public function setFakeSpeed(mps as Float or Null) as Void {
+        _fakeSpeed = mps;
     }
 
     //! Rebuild the route line only when core reports a new window; rebuilding a
@@ -135,9 +140,16 @@ class RideView extends WatchUi.MapTrackView {
         }
     }
 
-    //! Metric strip: two tiers. Planning numbers large on top, monitoring
-    //! values small beneath, each in a fixed position so they are found by
-    //! location rather than read.
+    //! Metric strip: two tiers, three columns each.
+    //!
+    //!   REMAINING · 80.5      HEART      SPEED
+    //!   38.4                   148         0.0
+    //!   ARRIVE               CLOCK       GEAR
+    //!   16:21                14:29          6
+    //!
+    //! Course total lives in the label rather than beside the number: at 246px
+    //! "38.4/80.5" as one value would eat three quarters of the row, and total
+    //! is reference information anyway while remaining is the question.
     private function _drawStrip(dc as Dc, w as Number, h as Number) as Void {
         var top = h - Theme.STRIP_H;
 
@@ -148,35 +160,94 @@ class RideView extends WatchUi.MapTrackView {
         dc.drawLine(0, top, w, top);
 
         var info = Activity.getActivityInfo();
+        var mid = w / 2;
+        var right = w - 6;
 
+        var rowA = top + 4;
+        _cellL(dc, 6, rowA, _distanceLabel(info), _distanceValue(info), Graphics.FONT_NUMBER_MEDIUM);
+        _cellC(dc, mid, rowA, "HEART", _hr(info), Graphics.FONT_NUMBER_MILD);
+        _cellR(dc, right, rowA, "SPEED", _speed(info), Graphics.FONT_NUMBER_MEDIUM);
+
+        var rowB = top + 60;
+        _cellL(dc, 6, rowB, "ARRIVE", _eta(), Graphics.FONT_MEDIUM);
+        _cellC(dc, mid, rowB, "TIME", _clock(), Graphics.FONT_MEDIUM);
+        _cellR(dc, right, rowB, "GEAR", _gear(info), Graphics.FONT_MEDIUM);
+    }
+
+    private function _cellL(dc as Dc, x as Number, y as Number, label as String,
+                            value as String, font as Graphics.FontDefinition) as Void {
+        _cell(dc, x, y, label, value, font, Graphics.TEXT_JUSTIFY_LEFT);
+    }
+
+    private function _cellC(dc as Dc, x as Number, y as Number, label as String,
+                            value as String, font as Graphics.FontDefinition) as Void {
+        _cell(dc, x, y, label, value, font, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    private function _cellR(dc as Dc, x as Number, y as Number, label as String,
+                            value as String, font as Graphics.FontDefinition) as Void {
+        _cell(dc, x, y, label, value, font, Graphics.TEXT_JUSTIFY_RIGHT);
+    }
+
+    private function _cell(dc as Dc, x as Number, y as Number, label as String,
+                           value as String, font as Graphics.FontDefinition,
+                           justify as Number) as Void {
+        dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, Graphics.FONT_XTINY, label, justify);
+        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y + 11, font, value, justify);
+    }
+
+    //! With a course loaded: remaining, with the total alongside for context.
+    //! Without one: simply how far you have ridden.
+    private function _distanceLabel(info as Activity.Info or Null) as String {
+        if (_state.distanceRemaining() == null) { return "DISTANCE"; }
+        var total = _courseTotal(info);
+        // Before the ride starts, total and remaining are the same number, and
+        // showing "REMAINING / 38.4" beside a 38.4 reads as a bug. Say nothing
+        // until the total is genuinely known.
+        if (total == null) { return "REMAINING"; }
+        return "REMAINING / " + (total / 1000.0).format("%.1f");
+    }
+
+    private function _distanceValue(info as Activity.Info or Null) as String {
         var remaining = _state.distanceRemaining();
-        _big(dc, 6, top + 4, "REMAINING", (remaining == null) ? "--" : (remaining / 1000.0).format("%.1f"));
-        _big(dc, 128, top + 4, "SPEED", _speed(info));
-
-        var row2 = top + 60;
-        _small(dc, 6, row2, "ARRIVE", _eta());
-        _small(dc, 90, row2, "HEART", _hr(info));
-        _small(dc, 170, row2, "GEAR", _gear(info));
+        if (remaining != null) { return (remaining / 1000.0).format("%.1f"); }
+        return _ridden(info);
     }
 
-    private function _big(dc as Dc, x as Number, y as Number, label as String, value as String) as Void {
-        dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT);
-        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y + 11, Graphics.FONT_NUMBER_MEDIUM, value, Graphics.TEXT_JUSTIFY_LEFT);
+    //! Course length = ridden so far plus what is left. Core should expose this
+    //! directly once the route model is wired to the UI.
+    private function _courseTotal(info as Activity.Info or Null) as Float or Null {
+        var remaining = _state.distanceRemaining();
+        if (remaining == null) { return null; }
+        var ridden = _riddenMetres(info);
+        if (ridden == null || ridden <= 0.0) { return null; }
+        return remaining + ridden;
     }
 
-    private function _small(dc as Dc, x as Number, y as Number, label as String, value as String) as Void {
-        dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT);
-        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y + 11, Graphics.FONT_MEDIUM, value, Graphics.TEXT_JUSTIFY_LEFT);
+    private function _riddenMetres(info as Activity.Info or Null) as Float or Null {
+        if (info == null || !(info has :elapsedDistance)) { return null; }
+        return info.elapsedDistance;
+    }
+
+    private function _ridden(info as Activity.Info or Null) as String {
+        var m = _riddenMetres(info);
+        if (m == null) { return "--"; }
+        return (m / 1000.0).format("%.1f");
+    }
+
+    //! Always 24-hour, regardless of the device setting.
+    private function _clock() as String {
+        var t = System.getClockTime();
+        return t.hour.format("%02d") + ":" + t.min.format("%02d");
     }
 
     // -- device values. Raw sensor reads and formatting only; anything derived
     //    belongs in core.
 
     private function _speed(info as Activity.Info or Null) as String {
+        if (_fakeSpeed != null) { return (_fakeSpeed * 3.6).format("%.1f"); }
         if (info == null || !(info has :currentSpeed) || info.currentSpeed == null) { return "--"; }
         return (info.currentSpeed * 3.6).format("%.1f");
     }

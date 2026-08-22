@@ -10,6 +10,7 @@ class RideApp extends Application.AppBase {
     private var _recorder as RideRecorder or Null;
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
+    private var _rider as DemoRide.Rider or Null;
 
     public function initialize() {
         AppBase.initialize();
@@ -25,6 +26,12 @@ class RideApp extends Application.AppBase {
         _view.setFakeRadar(Core.THREAT_APPROACHING);
         _view.setFakeGear(5);
 
+        // Development scaffolding: load a fixed route and walk it, so the map
+        // has a polyline to draw and the render path is actually exercised.
+        _state.loadRoute(DemoRide.coords(), null);
+        _rider = new DemoRide.Rider(7.5);
+        _view.setFakeSpeed(_rider.speed());
+
         _tick = new Timer.Timer();
         _tick.start(method(:onTick), 1000, true);
 
@@ -38,7 +45,11 @@ class RideApp extends Application.AppBase {
     //! that appears to exhaust the tile pipeline -- the map renders correctly
     //! for a few seconds and then paints its empty state over everything.
     public function onTick() as Void {
-        if (_state != null) {
+        if (_state == null) { return; }
+        if (_rider != null) {
+            var at = _rider.step();
+            _state.updateFrom(at[0], at[1], _rider.speed());
+        } else {
             _state.update(Activity.getActivityInfo());
         }
     }
