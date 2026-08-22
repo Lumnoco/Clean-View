@@ -60,12 +60,55 @@ module Core {
         private var _bearingToRoute as Float or Null = null;
         private var _radar as Radar or Null = null;
 
+        // Climb state, all refreshed by update() from the route's profile.
+        private var _inClimb as Boolean = false;
+        private var _currentGrade as Float or Null = null;
+        private var _climbDistanceRemaining as Float or Null = null;
+        private var _climbAscentRemaining as Float or Null = null;
+        private var _climbProgress as Float or Null = null;
+        private var _distanceToNextClimb as Float or Null = null;
+        private var _currentClimb as Climb or Null = null;
+        private var _nextClimb as Climb or Null = null;
+
+        //! A stand-in climb used only in demo mode, so that a UI built against
+        //! the climb profile has something to draw before a route exists.
+        private var _demoClimb as Climb or Null = null;
+
         public function initialize(demo as Boolean) {
             _demo = demo;
             _route = new Route(null);
             _offCourse = new OffCourse(null);
             _arrival = new Arrival(null);
             _radar = new Radar();
+            if (demo) { _demoClimb = buildDemoClimb(); }
+        }
+
+        //! A plausible 1.8 km, 110 m climb at a rising gradient. Demo values are
+        //! shaped like real ones on purpose: a flat 6 % bar teaches the UI
+        //! nothing about how a real profile looks.
+        private function buildDemoClimb() as Climb {
+            var c = new Climb();
+            c.startDistance = 12000.0;
+            c.endDistance = 13800.0;
+            c.startElevation = 320.0;
+            c.summitElevation = 430.0;
+            c.ascent = 110.0;
+            c.avgGrade = 6.1;
+            c.maxGrade = 9.5;
+            c.sampleStep = 100.0;
+            var grades = [] as Array<Float>;
+            var eles = [] as Array<Float>;
+            var e = 320.0;
+            eles.add(e.toFloat());
+            for (var i = 0; i < 18; i++) {
+                var g = 3.0 + i * 0.38;
+                grades.add(g.toFloat());
+                e += g * 100.0 / 100.0;
+                eles.add(e.toFloat());
+            }
+            c.grades = grades;
+            c.elevations = eles;
+            return c;
         }
 
         //! Load a route from a flat degrees array: [lat0, lon0, lat1, lon1, ...].
@@ -73,11 +116,38 @@ module Core {
         public function loadRoute(coords as Array<Numeric>, options as Dictionary or Null) as Void {
             _route = new Route(options);
             _route.loadFlat(coords);
+            afterLoad();
+        }
+
+        //! As `loadRoute`, but from triples: [lat0, lon0, ele0, lat1, ...],
+        //! degrees and metres. Elevation is what the climb model is built from;
+        //! without it every climb getter answers null or false.
+        public function loadRouteWithElevation(
+            coords as Array<Numeric>, options as Dictionary or Null
+        ) as Void {
+            _route = new Route(options);
+            _route.loadFlatWithElevation(coords);
+            afterLoad();
+        }
+
+        private function afterLoad() as Void {
             _offCourse.reset();
             _distanceRemaining = null;
             _secondsRemaining = null;
             _offCourseDistance = null;
             _bearingToRoute = null;
+            clearClimbState();
+        }
+
+        private function clearClimbState() as Void {
+            _inClimb = false;
+            _currentGrade = null;
+            _climbDistanceRemaining = null;
+            _climbAscentRemaining = null;
+            _climbProgress = null;
+            _distanceToNextClimb = null;
+            _currentClimb = null;
+            _nextClimb = null;
         }
 
         //! Escape hatch for tests and for the future RideWithGPS ingestion path,
@@ -85,6 +155,7 @@ module Core {
         public function setRoute(route as Route) as Void {
             _route = route;
             _offCourse.reset();
+            clearClimbState();
         }
 
         public function route() as Route {
@@ -135,14 +206,32 @@ module Core {
                 _distanceRemaining = _route.distanceRemaining();
                 _offCourseDistance = _route.distanceToRoute();
                 _bearingToRoute = _route.bearingToRoute(lat as Double, lon as Double);
+                updateClimbs(_route.distanceTravelled());
             } else {
                 _distanceRemaining = null;
                 _offCourseDistance = null;
                 _bearingToRoute = null;
+                _route.climbProfile().locate(null);
+                clearClimbState();
             }
 
             _offCourse.update(_offCourseDistance);
             _secondsRemaining = _arrival.secondsFor(_distanceRemaining);
+        }
+
+        //! Position the rider on the elevation profile and cache the answers.
+        //! All the climb getters are reads of these fields.
+        private function updateClimbs(travelled as Float or Null) as Void {
+            var profile = _route.climbProfile();
+            profile.locate(travelled);
+            _inClimb = profile.inClimb();
+            _currentGrade = profile.currentGrade();
+            _climbDistanceRemaining = profile.climbDistanceRemaining();
+            _climbAscentRemaining = profile.climbAscentRemaining();
+            _climbProgress = profile.climbProgress();
+            _distanceToNextClimb = profile.distanceToNextClimb();
+            _currentClimb = profile.currentClimb();
+            _nextClimb = profile.nextClimb();
         }
 
         // -- route ------------------------------------------------------------
@@ -188,22 +277,91 @@ module Core {
             return _bearingToRoute;
         }
 
+        //! Total length of the loaded route in metres, null when there is none.
+        //!
+        //! Taken from the route model's own cumulative distance, so it is right
+        //! before the ride starts and cannot drift with GPS noise or a paused
+        //! timer. The UI must not reconstruct this as remaining + elapsed:
+        //! elapsed distance is odometer distance, which is a different quantity
+        //! and is zero on the start line.
+        public function routeTotalDistance() as Float or Null {
+            if (_route.isLoaded()) { return _route.totalDistance(); }
+            return (_demo) ? 42200.0 : null;
+        }
+
         // -- climb ------------------------------------------------------------
+        //
+        // Climbs come from the route's elevation profile, not from live
+        // altitude: the profile is known in advance, which is the only way to
+        // warn about a climb *before* it starts. Demo values stand in only while
+        // there is no elevation profile to read.
+
+        //! True when the route carries elevation at all. The UI can use this to
+        //! hide the climb panel outright rather than paint a row of dashes.
+        public function hasElevationProfile() as Boolean {
+            return _route.hasElevation() || (_demo && !_route.isLoaded());
+        }
 
         public function inClimb() as Boolean {
+            if (usingRealClimbs()) { return _inClimb; }
             return _demo;
         }
 
         public function currentGrade() as Float or Null {
+            if (usingRealClimbs()) { return _currentGrade; }
             return _demo ? 6.4 : null;
         }
 
         public function climbDistanceRemaining() as Float or Null {
+            if (usingRealClimbs()) { return _climbDistanceRemaining; }
             return _demo ? 1250.0 : null;
         }
 
         public function climbAscentRemaining() as Float or Null {
+            if (usingRealClimbs()) { return _climbAscentRemaining; }
             return _demo ? 88.0 : null;
+        }
+
+        //! How far through the current climb the rider is, 0..1, or null when
+        //! not in one. Cheap for a progress bar; the UI should not divide.
+        public function climbProgress() as Float or Null {
+            if (usingRealClimbs()) { return _climbProgress; }
+            return _demo ? 0.35 : null;
+        }
+
+        //! The climb being ridden, or null. Carries its bounds as distances
+        //! along the route, its ascent and average/max gradient, and a gradient
+        //! profile for rendering. See Core.Climb.
+        public function currentClimb() as Climb or Null {
+            if (usingRealClimbs()) { return _currentClimb; }
+            return _demo ? _demoClimb : null;
+        }
+
+        //! The next climb ahead of the rider, or null when none remains. This is
+        //! what a "climb coming up" warning is built from, together with
+        //! `distanceToNextClimb()`.
+        public function nextClimb() as Climb or Null {
+            if (usingRealClimbs()) { return _nextClimb; }
+            return null;
+        }
+
+        //! Metres until the next climb starts, null when there is none ahead.
+        public function distanceToNextClimb() as Float or Null {
+            if (usingRealClimbs()) { return _distanceToNextClimb; }
+            return null;
+        }
+
+        //! Every climb on the route, in order. Available as soon as the route is
+        //! loaded, before the ride starts -- that is the point of detecting
+        //! climbs from the profile rather than from live altitude.
+        public function climbs() as Array<Climb> {
+            return _route.climbProfile().climbs();
+        }
+
+        //! True once there is a real elevation profile to read, at which point
+        //! the demo stand-ins step aside.
+        private function usingRealClimbs() as Boolean {
+            return _route.hasElevation();
         }
 
         // -- next turn --------------------------------------------------------

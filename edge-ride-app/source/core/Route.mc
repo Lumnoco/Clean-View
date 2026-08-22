@@ -37,6 +37,10 @@ module Core {
         //! route geometry and rider position always share one frame.
         private var _refLat as Double = 0.0d;
 
+        //! Elevation profile and its climbs. Always present, empty when the
+        //! route carried no elevation, so callers never have to null-check it.
+        private var _climbs as ClimbProfile;
+
         // -- tuning ----------------------------------------------------------
 
         private var _tolerance as Float = 8.0;    // metres, Douglas-Peucker
@@ -75,6 +79,7 @@ module Core {
         private var _rescanThreshold as Float = 150.0;
 
         public function initialize(options as Dictionary or Null) {
+            _climbs = new ClimbProfile(options);
             if (options != null) {
                 if (options.hasKey(:tolerance)) {
                     _tolerance = (options[:tolerance] as Numeric).toFloat();
@@ -110,8 +115,43 @@ module Core {
             loadPoints(rawLat, rawLon);
         }
 
-        //! Load from parallel latitude/longitude arrays.
+        //! Load from a flat array of triples: [lat0, lon0, ele0, lat1, ...],
+        //! degrees and metres.
+        //!
+        //! A separate entry point rather than an extra argument to `loadFlat`,
+        //! for two reasons: Monkey C has no default arguments, so an optional
+        //! parameter would break every existing caller; and interleaving the
+        //! altitude with its own point makes it impossible to load a profile
+        //! that is silently off by one, which a parallel array does not.
+        public function loadFlatWithElevation(coords as Array<Numeric>) as Void {
+            var rawLat = [] as Array<Double>;
+            var rawLon = [] as Array<Double>;
+            var rawEle = [] as Array<Float>;
+            var n = coords.size() / 3;
+            for (var i = 0; i < n; i++) {
+                rawLat.add((coords[i * 3] as Numeric).toDouble());
+                rawLon.add((coords[i * 3 + 1] as Numeric).toDouble());
+                rawEle.add((coords[i * 3 + 2] as Numeric).toFloat());
+            }
+            loadPointsWithElevation(rawLat, rawLon, rawEle);
+        }
+
+        //! Load from parallel latitude/longitude arrays, without elevation.
         public function loadPoints(rawLat as Array<Double>, rawLon as Array<Double>) as Void {
+            loadPointsWithElevation(rawLat, rawLon, null);
+        }
+
+        //! Load from parallel arrays, with an optional altitude per point.
+        //!
+        //! The climb profile is built from the *undecimated* points. It has to
+        //! be: Douglas-Peucker judges shape in plan view only, so a hill on a
+        //! dead-straight road collapses to two vertices and takes its summit
+        //! with it. Climb distances are then rescaled into the decimated route's
+        //! distance frame, so that everything the UI sees -- route length,
+        //! distance remaining, climb bounds -- is measured on one ruler.
+        public function loadPointsWithElevation(
+            rawLat as Array<Double>, rawLon as Array<Double>, rawEle as Array<Float> or Null
+        ) as Void {
             reset();
             var n = rawLat.size();
             if (n > rawLon.size()) { n = rawLon.size(); }
@@ -126,7 +166,39 @@ module Core {
             _lon = keep[1] as Array<Double>;
 
             buildCumulative();
+            buildClimbs(rawLat, rawLon, rawEle, n);
             repage(0);
+        }
+
+        private function buildClimbs(
+            rawLat as Array<Double>, rawLon as Array<Double>,
+            rawEle as Array<Float> or Null, n as Number
+        ) as Void {
+            if (rawEle == null || n < 2 || (rawEle as Array<Float>).size() < n) {
+                return;
+            }
+            var ele = rawEle as Array<Float>;
+
+            var cum = [] as Array<Float>;
+            cum.add(0.0);
+            var run = 0.0;
+            for (var i = 1; i < n; i++) {
+                run += geoDistance(rawLat[i - 1], rawLon[i - 1], rawLat[i], rawLon[i]);
+                cum.add(run);
+            }
+            if (run <= 0.0) { return; }
+
+            // Decimation shortens the route very slightly (well under a percent
+            // at an 8 m tolerance). Scaling keeps climb distances comparable
+            // with distanceRemaining() instead of drifting against it.
+            var scale = totalDistance() / run;
+            if (scale > 0.0 && scale != 1.0) {
+                for (var i = 0; i < n; i++) {
+                    cum[i] = (cum[i] * scale).toFloat();
+                }
+            }
+
+            _climbs.build(cum.slice(0, n), ele.slice(0, n));
         }
 
         //! Forget the route entirely. Every getter stays safe afterwards.
@@ -142,6 +214,17 @@ module Core {
             _nearIdx = -1;
             _nearT = 0.0d;
             _nearDist = null;
+            _climbs.clear();
+        }
+
+        //! The route's elevation profile and climbs. Never null; empty when the
+        //! route was loaded without elevation.
+        public function climbProfile() as ClimbProfile {
+            return _climbs;
+        }
+
+        public function hasElevation() as Boolean {
+            return _climbs.hasElevation();
         }
 
         //! Douglas-Peucker at the configured tolerance, then, only if the result
@@ -363,13 +446,23 @@ module Core {
         //! Metres of route still ahead, measured from the rider's projection
         //! onto the line. Null until we have a fix.
         public function distanceRemaining() as Float or Null {
+            var travelled = distanceTravelled();
+            if (travelled == null) { return null; }
+            var rem = totalDistance() - (travelled as Float);
+            return rem > 0.0 ? rem : 0.0;
+        }
+
+        //! Metres of route behind the rider, measured from their projection onto
+        //! the line. This is progress along the *route*, not odometer distance:
+        //! it does not drift with GPS noise and does not move while stopped,
+        //! which is what the climb model needs to index the elevation profile.
+        public function distanceTravelled() as Float or Null {
             if (!_hasFix || _nearIdx < 0 || _cum.size() == 0) { return null; }
             var travelled = _cum[_nearIdx];
             if (_nearIdx + 1 < _cum.size()) {
                 travelled += (_cum[_nearIdx + 1] - _cum[_nearIdx]) * _nearT;
             }
-            var rem = totalDistance() - travelled;
-            return rem > 0.0 ? rem : 0.0;
+            return travelled.toFloat();
         }
 
         //! Index of the route vertex at the start of the rider's segment.
