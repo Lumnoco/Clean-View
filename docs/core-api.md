@@ -22,8 +22,13 @@ cross-track change and should be agreed first.
 
 ```
 new Core.RideState(demo)     // demo=true returns plausible values for UI work
-state.update(info)           // once per second with Activity.Info (may be null)
+state.update(info)           // once per second; typed Activity.Info or Null
 ```
+
+Route loading and the test seam, which the UI does not call but should know
+exist: `loadRoute(coords, options)`, `setRoute(route)`, `route()`, and
+`updateFrom(lat, lon, speed)` — the last because a populated `Activity.Info`
+cannot be constructed inside a test.
 
 `demo` mode exists so the UI can be built before core lands. It should keep
 working — it doubles as a way to exercise layouts without riding.
@@ -51,6 +56,14 @@ working — it doubles as a way to exercise layouts without riding.
 
 `Core.Threat`: `range` (m), `speed` (m/s closing), `level` (`THREAT_*`),
 `onLeft`, `onRight`.
+
+## Coordinates must be Double
+
+Monkey C's `Float` is 32-bit. `45.0001` stores as `45.000099182`, which measured
+an 11 m segment 0.8% short — an error that feeds straight into route length and
+arrival time. **All latitude/longitude values are `Double`.** Distances and
+bearings stay `Float`. Anyone writing the RideWithGPS ingestion path needs to
+know this before it silently skews every distance in the app.
 
 ## Units
 

@@ -21,6 +21,9 @@ class RideApp extends Application.AppBase {
         _state = new Core.RideState(true);
         _recorder = new RideRecorder();
         _view = new RideView(_state);
+        // Temporary: preview the radar ribbon until the core radar model lands.
+        _view.setFakeRadar(Core.THREAT_APPROACHING);
+        _view.setFakeGear(5);
 
         _tick = new Timer.Timer();
         _tick.start(method(:onTick), 1000, true);
@@ -28,12 +31,16 @@ class RideApp extends Application.AppBase {
         return [_view, new RideDelegate(_recorder)];
     }
 
-    //! One hertz: feed core, then repaint.
+    //! One hertz: feed core with fresh activity data.
+    //!
+    //! Deliberately does NOT call requestUpdate(). The SDK already drives
+    //! onUpdate() at 1Hz for map views, and forcing a second repaint on top of
+    //! that appears to exhaust the tile pipeline -- the map renders correctly
+    //! for a few seconds and then paints its empty state over everything.
     public function onTick() as Void {
         if (_state != null) {
             _state.update(Activity.getActivityInfo());
         }
-        WatchUi.requestUpdate();
     }
 
     public function onStop(state as Dictionary?) as Void {
