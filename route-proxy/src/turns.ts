@@ -61,3 +61,26 @@ export function mapTurn(raw: string | null | undefined): number | null {
 
   return TURN.STRAIGHT;
 }
+
+/**
+ * Strip the instruction verb from a cue, leaving the street name.
+ *
+ * RideWithGPS gives "Turn right onto Northeast 58th Street". The banner draws
+ * an arrow, so the verb is redundant — and at 246px the name is what gets
+ * truncated away, which is the half you actually read at a junction.
+ *
+ * Anything without a recognisable prefix is left alone: a cue we do not
+ * understand is better shown verbatim than mangled.
+ */
+export function cueName(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const s = String(raw).trim();
+
+  const onto = s.match(/\bonto\s+(.+)$/i);
+  if (onto && onto[1]) return onto[1].trim();
+
+  // "Turn right", "Keep left" with no street: the arrow says it all.
+  if (/^(turn|keep|bear|continue|go)\b/i.test(s) && s.split(/\s+/).length <= 3) return "";
+
+  return s;
+}

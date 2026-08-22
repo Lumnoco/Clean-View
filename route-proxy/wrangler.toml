@@ -13,6 +13,8 @@ compatibility_date = "2026-01-01"
 # Connect IQ response ceiling with room for the slowest phone pairings.
 CHUNK_POINTS = "600"
 
-# Douglas-Peucker tolerance in metres. The device decimates again for its render
-# window; this is about keeping the download small without losing corners.
-SIMPLIFY_TOLERANCE_M = "8"
+# Douglas-Peucker tolerance in metres. Measured on a real 102 km route: 8 m gave
+# 623 points but cut 0.6% off the total length by chording corners, which would
+# make distance-remaining read optimistic by ~650 m. 3 m keeps the error inside
+# 0.1% at a few more chunks, which the chunked download absorbs easily.
+SIMPLIFY_TOLERANCE_M = "3"

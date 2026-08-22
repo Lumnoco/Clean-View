@@ -48,3 +48,29 @@ describe("mapTurn", () => {
     expect(mapTurn("")).toBeNull();
   });
 });
+
+import { cueName } from "../src/turns";
+
+describe("cueName", () => {
+  it("keeps the street and drops the verb", () => {
+    expect(cueName("Turn right onto Northeast 58th Street")).toBe("Northeast 58th Street");
+    expect(cueName("Keep left onto Fuhrman Avenue East")).toBe("Fuhrman Avenue East");
+    expect(cueName("Continue onto Lake Washington Boulevard")).toBe("Lake Washington Boulevard");
+  });
+
+  it("empties a bare manoeuvre, since the arrow already says it", () => {
+    expect(cueName("Turn right")).toBe("");
+    expect(cueName("Keep left")).toBe("");
+  });
+
+  it("leaves anything unrecognised verbatim", () => {
+    // Better shown whole than mangled by a rule that does not fit.
+    expect(cueName("At roundabout, take exit 2")).toBe("At roundabout, take exit 2");
+    expect(cueName("Cattle grid")).toBe("Cattle grid");
+  });
+
+  it("handles nothing at all", () => {
+    expect(cueName(null)).toBe("");
+    expect(cueName("")).toBe("");
+  });
+});
