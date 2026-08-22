@@ -1,0 +1,70 @@
+# Route wire format
+
+How a RideWithGPS route reaches the Edge 540.
+
+## Why not just fetch JSON
+
+Connect IQ's `makeWebRequest` has a hard practical ceiling of roughly **8–32 kB**
+per response, varying by device *and* by the paired phone's OS. The payload is
+also inflated into Monkey C objects, needing about **twice** its size in memory
+while decoding. Over the limit returns `-402 NETWORK_RESPONSE_TOO_LARGE`;
+running out of room returns `-403`.
+
+A 2000-point route as JSON is roughly 60 kB. It does not fit, and no amount of
+trimming field names changes that.
+
+So the proxy emits **binary**, and the device fetches it in **chunks**.
+`ByteArray` responses require CIQ 6.0, which the Edge 540 has.
+
+## Endpoints
+
+| Endpoint | Returns | Size |
+|---|---|---|
+| `GET /routes` | JSON list of your recent routes | small |
+| `GET /route/{id}/meta` | JSON manifest: name, totals, chunk count, cue sheet | few kB |
+| `GET /route/{id}/points/{n}` | binary chunk of track points | ~6 kB |
+
+The device fetches `meta`, then each `points` chunk in order, assembles them,
+loads the result into `Core.Route`, and caches it so a start with no signal
+still works — which on gravel is the normal case, not the exception.
+
+## Point encoding
+
+Absolute `int32` coordinates rather than deltas. Deltas would halve the size,
+but Douglas–Peucker can leave multi-kilometre gaps on a straight road, which
+overflows an `int16` delta and needs an escape hatch. Absolute values are
+larger, simpler, and cannot silently corrupt a route.
+
+Big-endian, 10 bytes per point:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | `int32` | latitude × 1e7 |
+| 4 | `int32` | longitude × 1e7 |
+| 8 | `int16` | elevation, metres |
+
+1e-7 degrees is ~11 mm, far finer than needed, but it keeps decoding to a plain
+`decodeNumber` with no scaling decisions on-device.
+
+**Coordinates become `Double` on arrival.** Monkey C's `Float` is 32-bit and
+quantises degrees to about 0.1 m, which measured an 11 m segment 0.8 % short.
+
+## Cue sheet
+
+Carried in `meta`, not a separate fetch — a long route has a few hundred cues at
+most, which stays inside the JSON ceiling once notes are dropped.
+
+```json
+{ "d": 12450.0, "t": 2, "n": "Rocky Ridge Rd" }
+```
+
+`d` is metres along the route, `t` is a `Core.TURN_*` value, `n` is the street.
+
+Turn types are mapped **in the proxy**, not on the device, so adapting to a
+RideWithGPS change is a Worker deploy rather than a firmware sideload. Unknown
+types degrade to `TURN_STRAIGHT` rather than being dropped: a cue in the wrong
+shape is better than a missing turn.
+
+This is the whole reason the proxy exists. The Garmin SDK exposes **no** turn
+maneuver type — only `nameOfNextPoint` as a string — so our turn banner can only
+come from RideWithGPS.

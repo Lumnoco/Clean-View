@@ -1,0 +1,18 @@
+name = "clean-view-route-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Secrets — set with `wrangler secret put <NAME>`, never committed:
+#   RWGPS_API_KEY
+#   RWGPS_AUTH_TOKEN
+#   PROXY_TOKEN        shared secret the device sends, so the worker is not open
+#                      to the internet
+
+[vars]
+# Points per binary chunk. 600 x 10 bytes = 6 kB, comfortably under the
+# Connect IQ response ceiling with room for the slowest phone pairings.
+CHUNK_POINTS = "600"
+
+# Douglas-Peucker tolerance in metres. The device decimates again for its render
+# window; this is about keeping the download small without losing corners.
+SIMPLIFY_TOLERANCE_M = "8"
