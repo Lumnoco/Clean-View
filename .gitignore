@@ -8,5 +8,8 @@ bin/
 *.prg.debug.xml
 *.iq
 
+# git worktrees live here; they are checkouts, not content
+.claude/worktrees/
+
 # macOS
 .DS_Store
