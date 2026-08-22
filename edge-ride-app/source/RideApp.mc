@@ -13,6 +13,8 @@ class RideApp extends Application.AppBase {
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
     private var _rider as DemoRide.Rider or Null;
+    private var _client as RouteClient or Null;
+    private var _loader as RouteLoader or Null;
 
     public function initialize() {
         AppBase.initialize();
@@ -27,11 +29,22 @@ class RideApp extends Application.AppBase {
         _view.setFakeRadar(Core.THREAT_APPROACHING);
         _view.setFakeGear(5);
 
-        // Development scaffolding: load a fixed route and walk it, so the map
-        // has a polyline to draw and the render path is actually exercised.
-        _state.loadRoute(DemoRide.coords(), null);
-        _rider = new DemoRide.Rider(7.5);
-        _view.setFakeSpeed(_rider.speed());
+        _client = new RouteClient(_propStr("proxyUrl", ""), _propStr("proxyToken", ""));
+        _loader = new RouteLoader(_state, _view);
+
+        if ((_client as RouteClient).isConfigured()) {
+            // Real routes: ask the proxy what is available and let the rider
+            // choose at the trailhead.
+            _view.setStatus("LOADING ROUTES");
+            (_client as RouteClient).listRoutes(method(:onRoutes));
+        } else {
+            // No proxy configured — fall back to the built-in demo so the app
+            // is still explorable, and say so rather than looking broken.
+            _state.loadRoute(DemoRide.coords(), null);
+            _rider = new DemoRide.Rider(7.5);
+            _view.setFakeSpeed(_rider.speed());
+            _view.setStatus("DEMO");
+        }
         _view.setClimbWarnAt(_propNum("climbWarnAt", 805));
         _view.setFakeHeartRate(148);
 
@@ -64,6 +77,33 @@ class RideApp extends Application.AppBase {
 
         if (_recorder != null) { _recorder.onTick(speed); }
         if (_alerts != null) { _alerts.update(_state, info); }
+    }
+
+    //! Route list came back from the proxy.
+    public function onRoutes(routes as Array or Null, error as String or Null) as Void {
+        if (_view == null) { return; }
+        if (error != null || routes == null) {
+            (_view as RideView).setStatus(((error == null) ? "no routes" : error).toUpper());
+            return;
+        }
+        if ((routes as Array).size() == 0) {
+            (_view as RideView).setStatus("NO ROUTES");
+            return;
+        }
+        (_view as RideView).setStatus(null);
+        WatchUi.pushView(RoutePicker.build(routes as Array),
+                         new RoutePickerDelegate(method(:onRoutePicked)),
+                         WatchUi.SLIDE_UP);
+    }
+
+    public function onRoutePicked(id as Number) as Void {
+        if (_client == null || _loader == null) { return; }
+        (_client as RouteClient).load(id, _loader as RouteLoader);
+    }
+
+    private function _propStr(key as String, fallback as String) as String {
+        var v = Application.Properties.getValue(key);
+        return (v instanceof Lang.String) ? v as String : fallback;
     }
 
     public function onStop(state as Dictionary?) as Void {

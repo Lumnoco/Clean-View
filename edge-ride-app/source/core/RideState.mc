@@ -59,6 +59,7 @@ module Core {
         private var _offCourseDistance as Float or Null = null;
         private var _bearingToRoute as Float or Null = null;
         private var _radar as Radar or Null = null;
+        private var _cueSheet as CueSheet or Null = null;
 
         // Climb state, all refreshed by update() from the route's profile.
         private var _inClimb as Boolean = false;
@@ -80,6 +81,7 @@ module Core {
             _offCourse = new OffCourse(null);
             _arrival = new Arrival(null);
             _radar = new Radar();
+            _cueSheet = new CueSheet();
             if (demo) { _demoClimb = buildDemoClimb(); }
         }
 
@@ -215,6 +217,7 @@ module Core {
                 clearClimbState();
             }
 
+            if (_cueSheet != null) { _cueSheet.locate(_route.distanceTravelled()); }
             _offCourse.update(_offCourseDistance);
             _secondsRemaining = _arrival.secondsFor(_distanceRemaining);
         }
@@ -366,15 +369,28 @@ module Core {
 
         // -- next turn --------------------------------------------------------
 
+        //! Load the cue sheet that came with the route.
+        public function loadCues(raw as Array or Null) as Void {
+            if (_cueSheet == null) { _cueSheet = new CueSheet(); }
+            (_cueSheet as CueSheet).load(raw);
+        }
+
+        public function hasCues() as Boolean {
+            return (_cueSheet != null) && (_cueSheet as CueSheet).isLoaded();
+        }
+
         public function nextTurnDistance() as Float or Null {
+            if (hasCues()) { return (_cueSheet as CueSheet).nextDistance(); }
             return _demo ? 300.0 : null;
         }
 
         public function nextTurnType() as Number {
+            if (hasCues()) { return (_cueSheet as CueSheet).nextType(); }
             return _demo ? TURN_RIGHT : TURN_NONE;
         }
 
         public function nextTurnName() as String or Null {
+            if (hasCues()) { return (_cueSheet as CueSheet).nextName(); }
             return _demo ? "Rocky Ridge Rd" : null;
         }
 

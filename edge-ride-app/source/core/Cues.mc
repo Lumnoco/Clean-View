@@ -1,0 +1,106 @@
+import Toybox.Lang;
+
+module Core {
+
+    //! The turn-by-turn cue sheet, from RideWithGPS via the proxy.
+    //!
+    //! This exists because the Garmin SDK exposes **no** turn manoeuvre type —
+    //! only `nameOfNextPoint` as a string. Without an outside cue sheet the
+    //! turn banner could say a turn was coming but never which way.
+    //!
+    //! Stored as three parallel arrays rather than an array of objects: a few
+    //! hundred cues as objects is a few hundred allocations, and this runs on a
+    //! device where the whole app has 1 MB.
+    class CueSheet {
+
+        private var _dist as Array<Float> = [] as Array<Float>;
+        private var _type as Array<Number> = [] as Array<Number>;
+        private var _name as Array<String> = [] as Array<String>;
+
+        //! Index of the next cue at or ahead of the rider, or -1 when past the end.
+        private var _idx as Number = -1;
+        private var _travelled as Float or Null = null;
+
+        public function initialize() {}
+
+        //! @param raw array of dictionaries: { "d" => metres, "t" => Core.TURN_*, "n" => name }
+        public function load(raw as Array or Null) as Void {
+            reset();
+            if (raw == null) { return; }
+
+            for (var i = 0; i < raw.size(); i += 1) {
+                var c = raw[i];
+                if (!(c instanceof Lang.Dictionary)) { continue; }
+                var d = c["d"];
+                var t = c["t"];
+                if (!(d instanceof Lang.Number) && !(d instanceof Lang.Float)
+                    && !(d instanceof Lang.Double)) { continue; }
+
+                _dist.add((d as Numeric).toFloat());
+                _type.add((t instanceof Lang.Number) ? t as Number : TURN_STRAIGHT);
+                var n = c["n"];
+                _name.add((n instanceof Lang.String) ? n as String : "");
+            }
+            _idx = (_dist.size() > 0) ? 0 : -1;
+        }
+
+        public function reset() as Void {
+            _dist = [] as Array<Float>;
+            _type = [] as Array<Number>;
+            _name = [] as Array<String>;
+            _idx = -1;
+            _travelled = null;
+        }
+
+        public function isLoaded() as Boolean {
+            return _dist.size() > 0;
+        }
+
+        public function size() as Number {
+            return _dist.size();
+        }
+
+        //! Advance to the next cue ahead of `travelled` metres along the route.
+        //!
+        //! Walks forward from the last position rather than rescanning, so the
+        //! 1 Hz cost does not grow with route length. Rewinds only when the
+        //! rider has actually gone backwards — which happens after an off-route
+        //! excursion rejoins earlier, and would otherwise leave the banner
+        //! pointing at a turn already taken.
+        public function locate(travelled as Float or Null) as Void {
+            if (travelled == null || _dist.size() == 0) {
+                _travelled = travelled;
+                return;
+            }
+
+            if (_travelled != null && travelled < (_travelled as Float) - 5.0) {
+                _idx = 0;
+            }
+            _travelled = travelled;
+
+            if (_idx < 0) { _idx = 0; }
+            while (_idx < _dist.size() && _dist[_idx] < travelled) {
+                _idx += 1;
+            }
+            if (_idx >= _dist.size()) { _idx = -1; }
+        }
+
+        //! Metres to the next turn, or null when there is none ahead.
+        public function nextDistance() as Float or Null {
+            if (_idx < 0 || _travelled == null) { return null; }
+            var d = _dist[_idx] - (_travelled as Float);
+            return (d < 0.0) ? 0.0 : d;
+        }
+
+        public function nextType() as Number {
+            if (_idx < 0) { return TURN_NONE; }
+            return _type[_idx];
+        }
+
+        public function nextName() as String or Null {
+            if (_idx < 0) { return null; }
+            var n = _name[_idx];
+            return (n.length() > 0) ? n : null;
+        }
+    }
+}

@@ -1,5 +1,7 @@
 <properties>
     <property id="mapHeight" type="number">200</property>
+    <property id="proxyUrl" type="string"></property>
+    <property id="proxyToken" type="string"></property>
     <property id="climbWarnAt" type="number">805</property>
     <property id="autoPause" type="boolean">true</property>
     <property id="alertGearLimit" type="boolean">true</property>

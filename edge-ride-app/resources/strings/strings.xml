@@ -1,5 +1,7 @@
 <strings>
     <string id="AppName">Ride</string>
+    <string id="sProxyUrl">Route proxy URL</string>
+    <string id="sProxyToken">Route proxy token</string>
     <string id="sClimbWarn">Warn before a climb</string>
     <string id="cwOff">Off</string>
     <string id="cwQuarter">0.25 mi / 400 m</string>

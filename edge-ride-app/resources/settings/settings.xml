@@ -1,4 +1,10 @@
 <settings>
+    <setting propertyKey="@Properties.proxyUrl" title="@Strings.sProxyUrl">
+        <settingConfig type="alphaNumeric" maxLength="120"/>
+    </setting>
+    <setting propertyKey="@Properties.proxyToken" title="@Strings.sProxyToken">
+        <settingConfig type="alphaNumeric" maxLength="80"/>
+    </setting>
     <setting propertyKey="@Properties.climbWarnAt" title="@Strings.sClimbWarn">
         <settingConfig type="list">
             <listEntry value="0">@Strings.cwOff</listEntry>

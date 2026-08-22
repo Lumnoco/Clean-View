@@ -17,6 +17,7 @@ class RideView extends WatchUi.MapTrackView {
     private var _state as Core.RideState;
     private var _recorder as RideRecorder;
     private var _climbWarnAt as Number = 805;
+    private var _status as String or Null = null;
     private var _polyVersion as Number = -1;
 
     //! Temporary: lets the radar ribbon be seen before the core radar model
@@ -60,6 +61,13 @@ class RideView extends WatchUi.MapTrackView {
 
     public function setFakeHeartRate(bpm as Number) as Void {
         _fakeHr = bpm;
+    }
+
+    //! Transient message shown where the recording state normally sits: route
+    //! downloads, proxy errors. Null clears it.
+    public function setStatus(text as String or Null) as Void {
+        _status = text;
+        WatchUi.requestUpdate();
     }
 
     //! Rebuild the route line only when core reports a new window; rebuilding a
@@ -128,6 +136,12 @@ class RideView extends WatchUi.MapTrackView {
     //! when you are not costs you the ride, while the reverse costs nothing. So
     //! silence means recording, and anything else is loud.
     private function _drawRecordingState(dc as Dc) as Void {
+        // A status message outranks the recording state: it is transient, and
+        // it is what the rider is waiting on.
+        if (_status != null) {
+            _pill(dc, _status as String, Theme.ACCENT);
+            return;
+        }
         if (_recorder.isRecording()) { return; }
 
         var text = "NOT RECORDING";
@@ -144,6 +158,10 @@ class RideView extends WatchUi.MapTrackView {
             color = Theme.CLEAR;
         }
 
+        _pill(dc, text, color);
+    }
+
+    private function _pill(dc as Dc, text as String, color as Graphics.ColorType) as Void {
         var pad = 5;
         var tw = dc.getTextDimensions(text, Graphics.FONT_XTINY)[0];
         var th = dc.getFontHeight(Graphics.FONT_XTINY);
