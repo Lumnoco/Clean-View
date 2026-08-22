@@ -1,0 +1,139 @@
+import Toybox.Lang;
+import Toybox.Test;
+
+//! Tests for Core.OffCourse (KEV-35). The point of this class is that it does
+//! *not* react to every sample, so most of these tests are about what should
+//! not happen.
+
+(:test)
+function offCourse_startsOnCourse(logger as Test.Logger) as Boolean {
+    var oc = new Core.OffCourse(null);
+    Test.assertMessage(!oc.isOffCourse(), "must start on course");
+    Test.assertMessage(oc.distance() == null, "with no distance known");
+    return true;
+}
+
+(:test)
+function offCourse_nullClearsRatherThanHolds(logger as Test.Logger) as Boolean {
+    // Losing the fix or the route must not leave a stale "off course" alert up.
+    var oc = new Core.OffCourse({:enterDistance => 25.0, :enterSamples => 2});
+    oc.update(40.0);
+    oc.update(40.0);
+    Test.assertMessage(oc.isOffCourse(), "should be off course after two far samples");
+
+    oc.update(null);
+    Test.assertMessage(!oc.isOffCourse(), "a lost fix must clear the alert");
+    Test.assertMessage(oc.distance() == null, "and clear the distance");
+    return true;
+}
+
+(:test)
+function offCourse_requiresConsecutiveSamples(logger as Test.Logger) as Boolean {
+    // One wild GPS fix must not trigger anything on its own.
+    var oc = new Core.OffCourse({:enterDistance => 25.0, :enterSamples => 3});
+
+    oc.update(100.0);
+    Test.assertMessage(!oc.isOffCourse(), "one far sample is not enough");
+    oc.update(2.0);
+    Test.assertMessage(!oc.isOffCourse(), "and the run resets when it comes back");
+    oc.update(100.0);
+    oc.update(100.0);
+    Test.assertMessage(!oc.isOffCourse(), "two is still not enough");
+    oc.update(100.0);
+    Test.assertMessage(oc.isOffCourse(), "three consecutive is the threshold");
+    return true;
+}
+
+//! Edge case named in KEV-35: hysteresis crossing the threshold repeatedly.
+//! A position dithering around the entry threshold must not toggle the alert.
+(:test)
+function offCourse_doesNotFlapAroundTheThreshold(logger as Test.Logger) as Boolean {
+    var oc = new Core.OffCourse({
+        :enterDistance => 25.0, :exitDistance => 12.0,
+        :enterSamples => 3, :exitSamples => 2
+    });
+
+    // Dither either side of 25 m, as GPS noise does on a road that runs close
+    // to the route. Never three in a row above, so never off course.
+    var flips = 0;
+    var last = oc.isOffCourse();
+    for (var i = 0; i < 40; i++) {
+        oc.update((i % 2 == 0) ? 26.0 : 24.0);
+        if (oc.isOffCourse() != last) { flips += 1; }
+        last = oc.isOffCourse();
+    }
+    logger.debug("flips while dithering at the threshold: " + flips);
+    Test.assertEqualMessage(flips, 0, "dithering at the entry threshold must not toggle");
+    Test.assertMessage(!oc.isOffCourse(), "and must leave us on course");
+    return true;
+}
+
+//! The harder flap case: genuinely off course, then dithering just under the
+//! *entry* threshold. Without split thresholds this would toggle every sample;
+//! with them, nothing happens until we get properly close again.
+(:test)
+function offCourse_staysOffUntilProperlyBack(logger as Test.Logger) as Boolean {
+    var oc = new Core.OffCourse({
+        :enterDistance => 25.0, :exitDistance => 12.0,
+        :enterSamples => 3, :exitSamples => 2
+    });
+
+    oc.update(60.0);
+    oc.update(60.0);
+    oc.update(60.0);
+    Test.assertMessage(oc.isOffCourse(), "off course after three far samples");
+
+    // 20 m is inside the entry threshold but outside the exit threshold.
+    for (var i = 0; i < 20; i++) {
+        oc.update(20.0);
+        Test.assertMessage(oc.isOffCourse(), "20 m is not back on course");
+    }
+
+    oc.update(8.0);
+    Test.assertMessage(oc.isOffCourse(), "one close sample is not enough to clear");
+    oc.update(8.0);
+    Test.assertMessage(!oc.isOffCourse(), "two close samples clears it");
+    return true;
+}
+
+(:test)
+function offCourse_returningIsEasierThanLeaving(logger as Test.Logger) as Boolean {
+    // A late "you are back" is an annoyance; a late "you are off" sends you the
+    // wrong way. So the return path must not be slower than the exit path.
+    var oc = new Core.OffCourse(null);
+    var samples = 0;
+    while (!oc.isOffCourse() && samples < 20) {
+        oc.update(200.0);
+        samples += 1;
+    }
+    var toLeave = samples;
+
+    samples = 0;
+    while (oc.isOffCourse() && samples < 20) {
+        oc.update(0.0);
+        samples += 1;
+    }
+    var toReturn = samples;
+
+    logger.debug("samples to leave=" + toLeave + " to return=" + toReturn);
+    Test.assertMessage(toLeave < 20 && toReturn < 20, "both transitions must happen");
+    Test.assertMessage(toReturn <= toLeave, "returning must not be slower than leaving");
+    return true;
+}
+
+(:test)
+function offCourse_degenerateThresholdsAreCorrected(logger as Test.Logger) as Boolean {
+    // An exit threshold at or above the entry threshold is not hysteresis; the
+    // constructor should quietly repair it rather than ship a flapping alert.
+    var oc = new Core.OffCourse({
+        :enterDistance => 20.0, :exitDistance => 50.0,
+        :enterSamples => 1, :exitSamples => 1
+    });
+    oc.update(30.0);
+    Test.assertMessage(oc.isOffCourse(), "30 m is past the 20 m entry threshold");
+    oc.update(15.0);
+    Test.assertMessage(oc.isOffCourse(), "15 m must not clear a repaired 10 m exit threshold");
+    oc.update(5.0);
+    Test.assertMessage(!oc.isOffCourse(), "5 m does clear it");
+    return true;
+}

@@ -47,53 +47,142 @@ module Core {
 
         private var _demo as Boolean = false;
 
+        private var _route as Route;
+        private var _offCourse as OffCourse;
+        private var _arrival as Arrival;
+
+        // Cached results. Every getter reads these; nothing is computed on the
+        // read path, because the UI calls all of them every frame.
+        private var _distanceRemaining as Float or Null = null;
+        private var _secondsRemaining as Number or Null = null;
+        private var _offCourseDistance as Float or Null = null;
+        private var _bearingToRoute as Float or Null = null;
+
         public function initialize(demo as Boolean) {
             _demo = demo;
+            _route = new Route(null);
+            _offCourse = new OffCourse(null);
+            _arrival = new Arrival(null);
         }
 
-        //! Called once per second with fresh activity data.
-        public function update(info as Activity.Info) as Void {
+        //! Load a route from a flat degrees array: [lat0, lon0, lat1, lon1, ...].
+        //! Options are passed through to Route (:tolerance, :windowSize, ...).
+        public function loadRoute(coords as Array<Numeric>, options as Dictionary or Null) as Void {
+            _route = new Route(options);
+            _route.loadFlat(coords);
+            _offCourse.reset();
+            _distanceRemaining = null;
+            _secondsRemaining = null;
+            _offCourseDistance = null;
+            _bearingToRoute = null;
+        }
+
+        //! Escape hatch for tests and for the future RideWithGPS ingestion path,
+        //! which will build a Route directly rather than through a literal.
+        public function setRoute(route as Route) as Void {
+            _route = route;
+            _offCourse.reset();
+        }
+
+        public function route() as Route {
+            return _route;
+        }
+
+        //! Called once per second with fresh activity data. `info` may be null
+        //! before the activity exists, so everything below is guarded.
+        //!
+        //! All the work happens here; the getters just return what this cached.
+        public function update(info as Activity.Info or Null) as Void {
+            var lat = null;
+            var lon = null;
+            var speed = null;
+
+            if (info != null) {
+                // Optional Info fields must be probed with `has` -- reading an
+                // absent one is a hard crash, not a null, and which fields exist
+                // varies by device.
+                if (info has :currentLocation && info.currentLocation != null) {
+                    var deg = (info.currentLocation as Position.Location).toDegrees();
+                    if (deg != null && deg.size() >= 2) {
+                        // Double, not Float: 32-bit degrees quantise to ~0.1 m.
+                        lat = deg[0].toDouble();
+                        lon = deg[1].toDouble();
+                    }
+                }
+                if (info has :currentSpeed && info.currentSpeed != null) {
+                    speed = (info.currentSpeed as Numeric).toFloat();
+                }
+            }
+
+            updateFrom(lat, lon, speed);
+        }
+
+        //! The whole of update() below the `Activity.Info` unpacking.
+        //!
+        //! Split out so tests can drive core with plain numbers: constructing a
+        //! populated `Activity.Info` is not something a test can do, and the
+        //! unpacking above is exactly the part that has to run on a device.
+        public function updateFrom(
+            lat as Double or Null, lon as Double or Null, speed as Float or Null
+        ) as Void {
+            _arrival.update(speed);
+
+            if (_route.isLoaded() && lat != null && lon != null) {
+                _route.locate(lat as Double, lon as Double);
+                _distanceRemaining = _route.distanceRemaining();
+                _offCourseDistance = _route.distanceToRoute();
+                _bearingToRoute = _route.bearingToRoute(lat as Double, lon as Double);
+            } else {
+                _distanceRemaining = null;
+                _offCourseDistance = null;
+                _bearingToRoute = null;
+            }
+
+            _offCourse.update(_offCourseDistance);
+            _secondsRemaining = _arrival.secondsFor(_distanceRemaining);
         }
 
         // -- route ------------------------------------------------------------
 
         public function hasRoute() as Boolean {
-            return _demo;
+            return _route.isLoaded() || _demo;
         }
 
         //! Locations for the visible window of the route, already decimated and
         //! windowed to fit memory. The UI rebuilds its MapPolyline only when
         //! windowVersion() changes.
         public function windowLocations() as Array<Position.Location> {
-            return [];
+            return _route.windowLocations();
         }
 
         public function windowVersion() as Number {
-            return 0;
+            return _route.windowVersion();
         }
 
         public function distanceRemaining() as Float or Null {
-            return _demo ? 38400.0 : null;
+            if (_distanceRemaining != null) { return _distanceRemaining; }
+            return (_demo && !_route.isLoaded()) ? 38400.0 : null;
         }
 
         public function secondsRemaining() as Number or Null {
-            return _demo ? 6540 : null;
+            if (_secondsRemaining != null) { return _secondsRemaining; }
+            return (_demo && !_route.isLoaded()) ? 6540 : null;
         }
 
         // -- off course -------------------------------------------------------
 
         public function isOffCourse() as Boolean {
-            return false;
+            return _offCourse.isOffCourse();
         }
 
         //! Metres from the nearest point on the route.
         public function offCourseDistance() as Float or Null {
-            return null;
+            return _offCourseDistance;
         }
 
         //! Compass bearing from here back to the nearest point on the route.
         public function bearingToRoute() as Float or Null {
-            return null;
+            return _bearingToRoute;
         }
 
         // -- climb ------------------------------------------------------------
