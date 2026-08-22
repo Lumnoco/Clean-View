@@ -22,8 +22,35 @@ change is a deploy, not a firmware sideload.
 ## Setup
 
 Requires a RideWithGPS API client. Create one in your RideWithGPS account
-settings, then create an auth token on that client's edit page. Grant the
-**routes** scope only — trips are recorded rides, which this app never reads.
+settings and grant the **routes** scope only — trips are recorded rides, which
+this app never reads.
+
+### Getting an auth token
+
+The API key identifies the *application*; the auth token identifies *you*. Both
+are needed.
+
+The "Create new Auth Token" button on the client edit page is **organization
+accounts only**. On a personal account you exchange email and password once:
+
+```bash
+read -r -p "RWGPS email: " RW_EMAIL
+read -rs -p "RWGPS password: " RW_PASS; echo
+read -r -p "RWGPS API key: " RW_KEY
+curl -sS -X POST https://ridewithgps.com/api/v1/auth_tokens.json \
+  -H "x-rwgps-api-key: $RW_KEY" \
+  -H "content-type: application/json" \
+  -d "{\"user\":{\"email\":\"$RW_EMAIL\",\"password\":\"$RW_PASS\"}}"
+unset RW_PASS
+```
+
+`read -rs` keeps the password out of shell history. The response carries the
+`auth_token`; it is long-lived, so this is a one-time step.
+
+The Worker authenticates with the `x-rwgps-api-key` / `x-rwgps-auth-token`
+header pair. OAuth is also supported by RideWithGPS and would avoid storing a
+long-lived token, but it needs a browser redirect flow that buys nothing for a
+single-user tool.
 
 ```
 npm install
