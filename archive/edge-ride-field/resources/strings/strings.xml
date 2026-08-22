@@ -1,0 +1,25 @@
+<strings>
+    <string id="AppName">Ride View</string>
+
+    <string id="sHero">Hero metric (large)</string>
+    <string id="sPairL">Upper pair — left</string>
+    <string id="sPairR">Upper pair — right</string>
+    <string id="sStrip1">Bottom strip — slot 1</string>
+    <string id="sStrip2">Bottom strip — slot 2</string>
+    <string id="sStrip3">Bottom strip — slot 3</string>
+    <string id="sProgress">Show ride progress bar</string>
+    <string id="sForce24">Force 24-hour clock</string>
+
+    <string id="mNone">Empty</string>
+    <string id="mSpeed">Speed</string>
+    <string id="mHeartRate">Heart rate</string>
+    <string id="mGear">Gear (SRAM)</string>
+    <string id="mDistRemaining">Distance remaining</string>
+    <string id="mDistRidden">Distance ridden</string>
+    <string id="mEta">Arrival time</string>
+    <string id="mTimeToGo">Time to go</string>
+    <string id="mClock">Time of day</string>
+    <string id="mElapsed">Elapsed ride time</string>
+    <string id="mGrade">Gradient</string>
+    <string id="mElevRemaining">Net climb to go</string>
+</strings>

@@ -1,0 +1,25 @@
+<strings>
+    <string id="AppName">Modular</string>
+    <string id="sTopL">Top left</string>
+    <string id="sTopR">Top right</string>
+    <string id="sBotL">Bottom left</string>
+    <string id="sBotR">Bottom right</string>
+    <string id="sAccent">Accent colour</string>
+    <string id="sSeconds">Show seconds (high power)</string>
+
+    <string id="cNone">Empty</string>
+    <string id="cSteps">Steps</string>
+    <string id="cHeartRate">Heart rate</string>
+    <string id="cBattery">Battery</string>
+    <string id="cCalories">Calories</string>
+    <string id="cFloors">Floors</string>
+    <string id="cActiveMin">Active minutes</string>
+    <string id="cDistance">Distance</string>
+    <string id="cDate">Date</string>
+
+    <string id="aBlue">Blue</string>
+    <string id="aGreen">Green</string>
+    <string id="aOrange">Orange</string>
+    <string id="aRed">Red</string>
+    <string id="aWhite">White</string>
+</strings>

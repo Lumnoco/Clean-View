@@ -1,0 +1,66 @@
+<settings>
+    <setting propertyKey="@Properties.slotTopL" title="@Strings.sTopL">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.cSteps</listEntry>
+            <listEntry value="1">@Strings.cHeartRate</listEntry>
+            <listEntry value="2">@Strings.cBattery</listEntry>
+            <listEntry value="3">@Strings.cCalories</listEntry>
+            <listEntry value="4">@Strings.cFloors</listEntry>
+            <listEntry value="5">@Strings.cActiveMin</listEntry>
+            <listEntry value="6">@Strings.cDistance</listEntry>
+            <listEntry value="7">@Strings.cDate</listEntry>
+            <listEntry value="8">@Strings.cNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotTopR" title="@Strings.sTopR">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.cSteps</listEntry>
+            <listEntry value="1">@Strings.cHeartRate</listEntry>
+            <listEntry value="2">@Strings.cBattery</listEntry>
+            <listEntry value="3">@Strings.cCalories</listEntry>
+            <listEntry value="4">@Strings.cFloors</listEntry>
+            <listEntry value="5">@Strings.cActiveMin</listEntry>
+            <listEntry value="6">@Strings.cDistance</listEntry>
+            <listEntry value="7">@Strings.cDate</listEntry>
+            <listEntry value="8">@Strings.cNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotBotL" title="@Strings.sBotL">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.cSteps</listEntry>
+            <listEntry value="1">@Strings.cHeartRate</listEntry>
+            <listEntry value="2">@Strings.cBattery</listEntry>
+            <listEntry value="3">@Strings.cCalories</listEntry>
+            <listEntry value="4">@Strings.cFloors</listEntry>
+            <listEntry value="5">@Strings.cActiveMin</listEntry>
+            <listEntry value="6">@Strings.cDistance</listEntry>
+            <listEntry value="7">@Strings.cDate</listEntry>
+            <listEntry value="8">@Strings.cNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotBotR" title="@Strings.sBotR">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.cSteps</listEntry>
+            <listEntry value="1">@Strings.cHeartRate</listEntry>
+            <listEntry value="2">@Strings.cBattery</listEntry>
+            <listEntry value="3">@Strings.cCalories</listEntry>
+            <listEntry value="4">@Strings.cFloors</listEntry>
+            <listEntry value="5">@Strings.cActiveMin</listEntry>
+            <listEntry value="6">@Strings.cDistance</listEntry>
+            <listEntry value="7">@Strings.cDate</listEntry>
+            <listEntry value="8">@Strings.cNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.accent" title="@Strings.sAccent">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.aBlue</listEntry>
+            <listEntry value="1">@Strings.aGreen</listEntry>
+            <listEntry value="2">@Strings.aOrange</listEntry>
+            <listEntry value="3">@Strings.aRed</listEntry>
+            <listEntry value="4">@Strings.aWhite</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.showSeconds" title="@Strings.sSeconds">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>

@@ -1,0 +1,104 @@
+<settings>
+    <setting propertyKey="@Properties.slotHero" title="@Strings.sHero">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.mSpeed</listEntry>
+            <listEntry value="1">@Strings.mHeartRate</listEntry>
+            <listEntry value="2">@Strings.mGear</listEntry>
+            <listEntry value="3">@Strings.mDistRemaining</listEntry>
+            <listEntry value="4">@Strings.mDistRidden</listEntry>
+            <listEntry value="5">@Strings.mEta</listEntry>
+            <listEntry value="6">@Strings.mTimeToGo</listEntry>
+            <listEntry value="7">@Strings.mClock</listEntry>
+            <listEntry value="8">@Strings.mElapsed</listEntry>
+            <listEntry value="9">@Strings.mGrade</listEntry>
+            <listEntry value="10">@Strings.mElevRemaining</listEntry>
+            <listEntry value="11">@Strings.mNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotPairL" title="@Strings.sPairL">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.mSpeed</listEntry>
+            <listEntry value="1">@Strings.mHeartRate</listEntry>
+            <listEntry value="2">@Strings.mGear</listEntry>
+            <listEntry value="3">@Strings.mDistRemaining</listEntry>
+            <listEntry value="4">@Strings.mDistRidden</listEntry>
+            <listEntry value="5">@Strings.mEta</listEntry>
+            <listEntry value="6">@Strings.mTimeToGo</listEntry>
+            <listEntry value="7">@Strings.mClock</listEntry>
+            <listEntry value="8">@Strings.mElapsed</listEntry>
+            <listEntry value="9">@Strings.mGrade</listEntry>
+            <listEntry value="10">@Strings.mElevRemaining</listEntry>
+            <listEntry value="11">@Strings.mNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotPairR" title="@Strings.sPairR">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.mSpeed</listEntry>
+            <listEntry value="1">@Strings.mHeartRate</listEntry>
+            <listEntry value="2">@Strings.mGear</listEntry>
+            <listEntry value="3">@Strings.mDistRemaining</listEntry>
+            <listEntry value="4">@Strings.mDistRidden</listEntry>
+            <listEntry value="5">@Strings.mEta</listEntry>
+            <listEntry value="6">@Strings.mTimeToGo</listEntry>
+            <listEntry value="7">@Strings.mClock</listEntry>
+            <listEntry value="8">@Strings.mElapsed</listEntry>
+            <listEntry value="9">@Strings.mGrade</listEntry>
+            <listEntry value="10">@Strings.mElevRemaining</listEntry>
+            <listEntry value="11">@Strings.mNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotStrip1" title="@Strings.sStrip1">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.mSpeed</listEntry>
+            <listEntry value="1">@Strings.mHeartRate</listEntry>
+            <listEntry value="2">@Strings.mGear</listEntry>
+            <listEntry value="3">@Strings.mDistRemaining</listEntry>
+            <listEntry value="4">@Strings.mDistRidden</listEntry>
+            <listEntry value="5">@Strings.mEta</listEntry>
+            <listEntry value="6">@Strings.mTimeToGo</listEntry>
+            <listEntry value="7">@Strings.mClock</listEntry>
+            <listEntry value="8">@Strings.mElapsed</listEntry>
+            <listEntry value="9">@Strings.mGrade</listEntry>
+            <listEntry value="10">@Strings.mElevRemaining</listEntry>
+            <listEntry value="11">@Strings.mNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotStrip2" title="@Strings.sStrip2">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.mSpeed</listEntry>
+            <listEntry value="1">@Strings.mHeartRate</listEntry>
+            <listEntry value="2">@Strings.mGear</listEntry>
+            <listEntry value="3">@Strings.mDistRemaining</listEntry>
+            <listEntry value="4">@Strings.mDistRidden</listEntry>
+            <listEntry value="5">@Strings.mEta</listEntry>
+            <listEntry value="6">@Strings.mTimeToGo</listEntry>
+            <listEntry value="7">@Strings.mClock</listEntry>
+            <listEntry value="8">@Strings.mElapsed</listEntry>
+            <listEntry value="9">@Strings.mGrade</listEntry>
+            <listEntry value="10">@Strings.mElevRemaining</listEntry>
+            <listEntry value="11">@Strings.mNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.slotStrip3" title="@Strings.sStrip3">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.mSpeed</listEntry>
+            <listEntry value="1">@Strings.mHeartRate</listEntry>
+            <listEntry value="2">@Strings.mGear</listEntry>
+            <listEntry value="3">@Strings.mDistRemaining</listEntry>
+            <listEntry value="4">@Strings.mDistRidden</listEntry>
+            <listEntry value="5">@Strings.mEta</listEntry>
+            <listEntry value="6">@Strings.mTimeToGo</listEntry>
+            <listEntry value="7">@Strings.mClock</listEntry>
+            <listEntry value="8">@Strings.mElapsed</listEntry>
+            <listEntry value="9">@Strings.mGrade</listEntry>
+            <listEntry value="10">@Strings.mElevRemaining</listEntry>
+            <listEntry value="11">@Strings.mNone</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.showProgress" title="@Strings.sProgress">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.force24Hour" title="@Strings.sForce24">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>

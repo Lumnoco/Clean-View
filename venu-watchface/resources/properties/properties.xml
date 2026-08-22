@@ -1,0 +1,8 @@
+<properties>
+    <property id="slotTopL" type="number">7</property>
+    <property id="slotTopR" type="number">2</property>
+    <property id="slotBotL" type="number">1</property>
+    <property id="slotBotR" type="number">0</property>
+    <property id="accent"   type="number">0</property>
+    <property id="showSeconds" type="boolean">true</property>
+</properties>

@@ -1,0 +1,10 @@
+<properties>
+    <property id="slotHero"   type="number">3</property>
+    <property id="slotPairL"  type="number">5</property>
+    <property id="slotPairR"  type="number">0</property>
+    <property id="slotStrip1" type="number">1</property>
+    <property id="slotStrip2" type="number">2</property>
+    <property id="slotStrip3" type="number">7</property>
+    <property id="showProgress" type="boolean">true</property>
+    <property id="force24Hour"  type="boolean">true</property>
+</properties>
