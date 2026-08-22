@@ -44,6 +44,10 @@ module Core {
         // -- tuning ----------------------------------------------------------
 
         private var _tolerance as Float = 8.0;    // metres, Douglas-Peucker
+        //! When false, points are taken as given. Douglas-Peucker costs real
+        //! time on device -- enough to contribute to a watchdog trip on a 100 km
+        //! route -- and is pure waste when the source already simplified.
+        private var _decimate as Boolean = true;
         private var _maxPoints as Number = 2000;  // hard memory backstop
         private var _windowSize as Number = 160;  // points handed to the UI
         private var _windowMargin as Number = 30; // repage this close to an edge
@@ -81,6 +85,9 @@ module Core {
         public function initialize(options as Dictionary or Null) {
             _climbs = new ClimbProfile(options);
             if (options != null) {
+                if (options.hasKey(:decimate)) {
+                    _decimate = options[:decimate] as Boolean;
+                }
                 if (options.hasKey(:tolerance)) {
                     _tolerance = (options[:tolerance] as Numeric).toFloat();
                 }
@@ -239,6 +246,27 @@ module Core {
             if (n < rawLat.size()) {
                 lat = rawLat.slice(0, n);
                 lon = rawLon.slice(0, n);
+            }
+
+            if (!_decimate) {
+                // Still honour the memory backstop, by even stride rather than
+                // by shape: the caller has told us the shape is already right.
+                if (lat.size() > _maxPoints) {
+                    var stride = (lat.size() / _maxPoints) + 1;
+                    var keptLat = [] as Array<Double>;
+                    var keptLon = [] as Array<Double>;
+                    for (var i = 0; i < lat.size(); i += stride) {
+                        keptLat.add(lat[i]);
+                        keptLon.add(lon[i]);
+                    }
+                    // Never drop the finish: distanceRemaining depends on it.
+                    if (keptLat[keptLat.size() - 1] != lat[lat.size() - 1]) {
+                        keptLat.add(lat[lat.size() - 1]);
+                        keptLon.add(lon[lon.size() - 1]);
+                    }
+                    return [keptLat, keptLon];
+                }
+                return [lat, lon];
             }
 
             var out = douglasPeucker(lat, lon, tol);

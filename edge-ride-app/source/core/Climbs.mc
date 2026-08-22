@@ -120,6 +120,11 @@ module Core {
 
         //! Backstop on grid size: a 200 km route at 25 m would be 8000 floats.
         //! Above this the step widens instead.
+        //!
+        //! Measured: the grid barely registers in build time — a 1135-point
+        //! route builds in ~82 ms at either 400 or 4000 samples. The watchdog
+        //! trip that looked like it came from here was Douglas-Peucker upstream,
+        //! at 5270 ms. Kept at 4000 for climb resolution.
         private var _maxSamples as Number = 4000;
 
         //! Distance the current gradient is measured over, metres. Roughly 20 m

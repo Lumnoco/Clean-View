@@ -48,7 +48,9 @@ class RouteLoader extends RouteListener {
 
         // Elevation arrives interleaved with each point, so the climb profile
         // cannot end up off by one against the geometry.
-        _state.loadRouteWithElevation(coords, null);
+        // The proxy already simplified at 3 m, so decimating again buys nothing
+        // and costs watchdog budget we do not have.
+        _state.loadRouteWithElevation(coords, { :decimate => false });
         _state.loadCues((cues == null) ? [] : cues as Array);
         _view.setStatus(null);
         return true;
