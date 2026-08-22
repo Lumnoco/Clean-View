@@ -74,3 +74,25 @@ describe("cueName", () => {
     expect(cueName("")).toBe("");
   });
 });
+
+import { fitCue } from "../src/turns";
+
+describe("fitCue", () => {
+  it("leaves short names alone", () => {
+    expect(fitCue("Latona Avenue", 28)).toBe("Latona Avenue");
+  });
+
+  it("cuts on a word boundary, not mid-word", () => {
+    // "Keep right and drive toward " looked like a rendering fault.
+    const out = fitCue("Keep right and drive toward Lake Union", 28);
+    expect(out.endsWith("…")).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(29);
+    expect(out).not.toMatch(/\s…$/);
+  });
+
+  it("falls back to a hard cut when one word is longer than the budget", () => {
+    const out = fitCue("Llanfairpwllgwyngyllgogerychwyrndrobwll", 12);
+    expect(out.length).toBeLessThanOrEqual(13);
+    expect(out.endsWith("…")).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 import type { Env } from "./env";
 import type { Point } from "./geo";
-import { cueName, mapTurn } from "./turns";
+import { cueName, fitCue, mapTurn } from "./turns";
 
 const BASE = "https://ridewithgps.com/api/v1";
 
@@ -91,7 +91,7 @@ export async function getRoute(env: Env, id: number): Promise<RouteDetail> {
       t,
       // The arrow carries the manoeuvre, so only the street name is kept.
       // The cue sheet rides inside the meta response, which has a size ceiling.
-      n: cueName(String(c.n ?? c.name ?? "")).slice(0, 28),
+      n: fitCue(cueName(String(c.n ?? c.name ?? "")), 28),
     });
   }
   cues.sort((a, b) => a.d - b.d);

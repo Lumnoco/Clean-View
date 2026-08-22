@@ -84,3 +84,18 @@ export function cueName(raw: string | null | undefined): string {
 
   return s;
 }
+
+/**
+ * Trim to fit the banner, on a word boundary.
+ *
+ * A hard slice leaves things like "Keep right and drive toward ", which reads
+ * as a rendering fault rather than an abbreviation. Cutting at a space and
+ * adding an ellipsis at least looks deliberate.
+ */
+export function fitCue(name: string, max: number): string {
+  if (name.length <= max) return name;
+  const cut = name.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  const base = space > max * 0.5 ? cut.slice(0, space) : cut;
+  return base.replace(/[\s,.;:-]+$/, "") + "\u2026";
+}
