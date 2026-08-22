@@ -1,5 +1,6 @@
 import Toybox.Activity;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Position;
 
 //! The single interface between ride logic and the UI.
@@ -57,12 +58,14 @@ module Core {
         private var _secondsRemaining as Number or Null = null;
         private var _offCourseDistance as Float or Null = null;
         private var _bearingToRoute as Float or Null = null;
+        private var _radar as Radar or Null = null;
 
         public function initialize(demo as Boolean) {
             _demo = demo;
             _route = new Route(null);
             _offCourse = new OffCourse(null);
             _arrival = new Arrival(null);
+            _radar = new Radar();
         }
 
         //! Load a route from a flat degrees array: [lat0, lon0, lat1, lon1, ...].
@@ -220,7 +223,26 @@ module Core {
         // -- radar ------------------------------------------------------------
 
         public function radarTargets() as Array<Threat> {
-            return [];
+            if (_radar == null) { return [] as Array<Threat>; }
+            return _radar.threats(System.getTimer());
+        }
+
+        //! Highest current threat, or null when the radar is not reporting.
+        //! Null is meaningfully different from THREAT_NONE: one means "no idea",
+        //! the other means "checked, clear".
+        public function radarWorst() as Number or Null {
+            if (_radar == null) { return null; }
+            return _radar.worst(System.getTimer());
+        }
+
+        public function radarAvailable() as Boolean {
+            if (_radar == null) { return false; }
+            return _radar.isAvailable(System.getTimer());
+        }
+
+        //! Test seam: inject raw radar values without an ANT device.
+        public function ingestRadar(raw as Array<Array>, nowMs as Number) as Void {
+            if (_radar != null) { _radar.ingest(raw, nowMs); }
         }
     }
 }

@@ -101,16 +101,11 @@ class RideView extends WatchUi.MapTrackView {
     //! silent (no sensor). Worst-case wins: one fast car matters more than
     //! three slow ones.
     private function _worstThreat() as Number {
-        if (_fakeRadar >= 0) { return _fakeRadar; }
-
-        var targets = _state.radarTargets();
-        if (targets.size() == 0) { return -1; }
-
-        var worst = Core.THREAT_NONE;
-        for (var i = 0; i < targets.size(); i += 1) {
-            if (targets[i].level > worst) { worst = targets[i].level; }
-        }
-        return worst;
+        var worst = _state.radarWorst();
+        if (worst != null) { return worst; }
+        // No radar reporting. Fall back to the preview value if one is set,
+        // otherwise -1, which the ribbon paints grey rather than green.
+        return (_fakeRadar >= 0) ? _fakeRadar : -1;
     }
 
     //! Turn banner: arrow, distance, street. Inverted so it reads in peripheral

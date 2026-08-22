@@ -11,6 +11,7 @@ class RideApp extends Application.AppBase {
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
     private var _rider as DemoRide.Rider or Null;
+    private var _alerts as Alerts or Null;
 
     public function initialize() {
         AppBase.initialize();
@@ -30,6 +31,7 @@ class RideApp extends Application.AppBase {
         // has a polyline to draw and the render path is actually exercised.
         _state.loadRoute(DemoRide.coords(), null);
         _rider = new DemoRide.Rider(7.5);
+        _alerts = new Alerts(_prop("alertGearLimit", true), _prop("alertRadarState", true));
         _view.setFakeSpeed(_rider.speed());
 
         _tick = new Timer.Timer();
@@ -46,12 +48,21 @@ class RideApp extends Application.AppBase {
     //! for a few seconds and then paints its empty state over everything.
     public function onTick() as Void {
         if (_state == null) { return; }
+        var info = Activity.getActivityInfo();
         if (_rider != null) {
             var at = _rider.step();
             _state.updateFrom(at[0], at[1], _rider.speed());
         } else {
-            _state.update(Activity.getActivityInfo());
+            _state.update(info);
         }
+        if (_alerts != null) {
+            _alerts.update(_state, info);
+        }
+    }
+
+    private function _prop(key as String, fallback as Boolean) as Boolean {
+        var v = Application.Properties.getValue(key);
+        return (v instanceof Lang.Boolean) ? v : fallback;
     }
 
     public function onStop(state as Dictionary?) as Void {

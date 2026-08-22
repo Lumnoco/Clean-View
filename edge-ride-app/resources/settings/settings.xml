@@ -1,2 +1,8 @@
 <settings>
+    <setting propertyKey="@Properties.alertGearLimit" title="@Strings.sAlertGear">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.alertRadarState" title="@Strings.sAlertRadar">
+        <settingConfig type="boolean"/>
+    </setting>
 </settings>

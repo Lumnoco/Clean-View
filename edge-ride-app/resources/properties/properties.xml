@@ -1,3 +1,5 @@
 <properties>
     <property id="mapHeight" type="number">200</property>
+    <property id="alertGearLimit" type="boolean">true</property>
+    <property id="alertRadarState" type="boolean">true</property>
 </properties>

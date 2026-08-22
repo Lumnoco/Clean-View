@@ -1,3 +1,5 @@
 <strings>
     <string id="AppName">Ride</string>
+    <string id="sAlertGear">Tone at cassette limits</string>
+    <string id="sAlertRadar">Tone when radar connects or drops</string>
 </strings>

@@ -52,10 +52,25 @@ working — it doubles as a way to exercise layouts without riding.
 | `nextTurnDistance()` | Float or null | metres |
 | `nextTurnType()` | `Core.TURN_*` | from the RideWithGPS cue sheet |
 | `nextTurnName()` | String or null | |
-| `radarTargets()` | Array of `Core.Threat` | sorted nearest first |
+| `radarTargets()` | Array of `Core.Threat` | sorted nearest first; empty when not reporting |
+| `radarWorst()` | `Core.THREAT_*` or null | **null means "no idea", `THREAT_NONE` means "checked, clear"** |
+| `radarAvailable()` | Boolean | true only while the radar is actively reporting |
 
 `Core.Threat`: `range` (m), `speed` (m/s closing), `level` (`THREAT_*`),
 `onLeft`, `onRight`.
+
+## Radar liveness
+
+An empty target list is ambiguous: a silent radar and a clear road look
+identical. Since the UI paints green for "checked, clear", painting it when no
+sensor is present would be false reassurance — worse than showing nothing.
+
+So the radar model uses the `BikeRadarListener` callback as a **heartbeat**. Any
+report, including an empty one, proves the radar is alive. Five seconds of
+silence marks it unavailable, and `radarWorst()` returns null rather than
+`THREAT_NONE`.
+
+Never collapse null and `THREAT_NONE` in the UI.
 
 ## Coordinates must be Double
 
