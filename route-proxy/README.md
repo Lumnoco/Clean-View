@@ -73,14 +73,16 @@ All require `x-proxy-token` (or `?token=`).
 |---|---|
 | `GET /routes?limit=20` | JSON list of your recent routes |
 | `GET /route/{id}/meta` | JSON manifest: name, point count, chunk count, cue sheet |
-| `GET /route/{id}/points/{n}` | binary chunk, 10 bytes per point |
+| `GET /route/{id}/points/{n}` | base64 text, 10 bytes per point decoded |
 
 ## Tuning
 
 In `wrangler.toml`:
 
-- `CHUNK_POINTS` (600) — 6 kB per chunk, comfortably under the device ceiling
-  even on the slowest phone pairings. Lower it if real devices reject chunks.
+- `CHUNK_POINTS` (400) — 4 kB raw, ~5.4 kB after base64. Connect IQ has no
+  binary response type, so chunks travel as base64 text and pay 33% inflation;
+  the device also needs roughly twice the payload in memory while decoding.
+  Lower it if a real device returns -402.
 - `SIMPLIFY_TOLERANCE_M` (8) — Douglas–Peucker tolerance. The device decimates
   again for its render window; this is about download size without losing
   corners.

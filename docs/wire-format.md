@@ -14,7 +14,17 @@ A 2000-point route as JSON is roughly 60 kB. It does not fit, and no amount of
 trimming field names changes that.
 
 So the proxy emits **binary**, and the device fetches it in **chunks**.
-`ByteArray` responses require CIQ 6.0, which the Edge 540 has.
+
+**Connect IQ cannot receive a binary HTTP response.** `makeWebRequest` offers
+JSON, text/plain and file types only; there is no ByteArray response type. (The
+`ByteArray (Since 6.0.0)` note in the Communications docs refers to
+`TransmitType`, which is for sending data to a companion phone app.)
+
+So chunks travel as **base64 over text/plain**, and the device converts with
+`StringUtil.convertEncodedString(..., REPRESENTATION_STRING_BASE64 ->
+REPRESENTATION_BYTE_ARRAY)` before reading them with `decodeNumber`. Base64
+costs 33% inflation, which is why chunks are 400 points rather than the raw byte
+ceiling would suggest — still far cheaper than JSON numbers at 3-5x.
 
 ## Endpoints
 
@@ -22,7 +32,7 @@ So the proxy emits **binary**, and the device fetches it in **chunks**.
 |---|---|---|
 | `GET /routes` | JSON list of your recent routes | small |
 | `GET /route/{id}/meta` | JSON manifest: name, totals, chunk count, cue sheet | few kB |
-| `GET /route/{id}/points/{n}` | binary chunk of track points | ~6 kB |
+| `GET /route/{id}/points/{n}` | base64 chunk of track points | ~5.4 kB |
 
 The device fetches `meta`, then each `points` chunk in order, assembles them,
 loads the result into `Core.Route`, and caches it so a start with no signal

@@ -1,6 +1,6 @@
 import type { Env } from "./env";
 import { simplify, withDistances } from "./geo";
-import { encodePoints, POINT_BYTES } from "./encode";
+import { encodePoints, toBase64, POINT_BYTES } from "./encode";
 import { getRoute, listRoutes, HttpError } from "./rwgps";
 
 export type { Env };
@@ -94,13 +94,13 @@ async function points(env: Env, id: number, n: number): Promise<Response> {
   if (start >= points.length) return json({ error: "chunk out of range" }, 404);
 
   const slice = points.slice(start, start + chunkPoints);
-  const body = encodePoints(slice);
+  // Base64 over text/plain: Connect IQ has no binary response type.
+  const body = toBase64(encodePoints(slice));
 
   return new Response(body, {
     status: 200,
     headers: {
-      "content-type": "application/octet-stream",
-      "content-length": String(body.byteLength),
+      "content-type": "text/plain; charset=utf-8",
       "cache-control": "public, max-age=3600",
     },
   });

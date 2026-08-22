@@ -33,3 +33,22 @@ export function encodePoints(points: Point[]): Uint8Array {
 
   return out;
 }
+
+/**
+ * Base64, because Connect IQ cannot receive a binary HTTP response.
+ *
+ * `makeWebRequest` offers JSON, text/plain and file types only — there is no
+ * ByteArray response type. So the device fetches text/plain and converts with
+ * `StringUtil.convertEncodedString(..., REPRESENTATION_STRING_BASE64 ->
+ * REPRESENTATION_BYTE_ARRAY)`, then reads it with `decodeNumber`.
+ *
+ * Costs 33% inflation, which is why chunks are smaller than the raw byte
+ * ceiling would suggest. Still far cheaper than JSON numbers, which run 3-5x.
+ */
+export function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary);
+}

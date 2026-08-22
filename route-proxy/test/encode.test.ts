@@ -68,3 +68,30 @@ describe("withDistances", () => {
     expect(out[1]!.dist).toBeGreaterThan(1000);
   });
 });
+
+import { toBase64 } from "../src/encode";
+
+describe("toBase64", () => {
+  it("round-trips through the same decoding the device performs", () => {
+    const pts = [p(38.85391, -94.7963, 312), p(47.6062, -122.3321, 56)];
+    const b64 = toBase64(encodePoints(pts));
+
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const view = new DataView(bytes.buffer);
+
+    expect(bytes.length).toBe(pts.length * POINT_BYTES);
+    expect(view.getInt32(0, false) / 1e7).toBeCloseTo(38.85391, 5);
+    expect(view.getInt32(4, false) / 1e7).toBeCloseTo(-94.7963, 5);
+    expect(view.getInt16(8, false)).toBe(312);
+    expect(view.getInt32(POINT_BYTES, false) / 1e7).toBeCloseTo(47.6062, 5);
+  });
+
+  it("stays inside the device response budget for a full chunk", () => {
+    const pts = Array.from({ length: 400 }, (_, i) => p(38.8 + i * 1e-5, -94.8, 300));
+    const b64 = toBase64(encodePoints(pts));
+    // 4000 raw bytes -> ~5336 base64 chars, comfortably under the ceiling.
+    expect(b64.length).toBeLessThan(6000);
+  });
+});

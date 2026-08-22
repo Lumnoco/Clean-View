@@ -9,9 +9,11 @@ compatibility_date = "2026-01-01"
 #                      to the internet
 
 [vars]
-# Points per binary chunk. 600 x 10 bytes = 6 kB, comfortably under the
-# Connect IQ response ceiling with room for the slowest phone pairings.
-CHUNK_POINTS = "600"
+# Points per chunk. 400 x 10 bytes = 4 kB raw, ~5.4 kB once base64-encoded —
+# Connect IQ has no binary response type, so chunks travel as base64 text and
+# pay 33% inflation. The device also needs roughly twice the payload size in
+# memory while decoding, so this stays well under the ~8-32 kB ceiling.
+CHUNK_POINTS = "400"
 
 # Douglas-Peucker tolerance in metres. Measured on a real 102 km route: 8 m gave
 # 623 points but cut 0.6% off the total length by chording corners, which would
