@@ -29,7 +29,11 @@ class RideApp extends Application.AppBase {
         _view.setFakeRadar(Core.THREAT_APPROACHING);
         _view.setFakeGear(5);
 
-        _client = new RouteClient(_propStr("proxyUrl", ""), _propStr("proxyToken", ""));
+        // App settings win when present; otherwise fall back to the compiled-in
+        // values, since a sideloaded app's settings do not reliably reach
+        // Garmin Connect Mobile.
+        _client = new RouteClient(_propStr("proxyUrl", Config.PROXY_URL),
+                                  _propStr("proxyToken", Config.PROXY_TOKEN));
         _loader = new RouteLoader(_state, _view);
 
         if ((_client as RouteClient).isConfigured()) {
@@ -101,9 +105,12 @@ class RideApp extends Application.AppBase {
         (_client as RouteClient).load(id, _loader as RouteLoader);
     }
 
+    //! An empty setting is treated as absent, so a blank field in Connect
+    //! Mobile does not silently override a working compiled-in value.
     private function _propStr(key as String, fallback as String) as String {
         var v = Application.Properties.getValue(key);
-        return (v instanceof Lang.String) ? v as String : fallback;
+        if (v instanceof Lang.String && (v as String).length() > 0) { return v as String; }
+        return fallback;
     }
 
     public function onStop(state as Dictionary?) as Void {
