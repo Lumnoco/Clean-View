@@ -3,21 +3,59 @@ import Toybox.ActivityRecording;
 import Toybox.Lang;
 import Toybox.System;
 
-//! Owns the FIT recording lifecycle. A device app replaces the native ride, so
-//! start/stop/save is entirely ours -- getting this wrong loses someone's ride.
+//! Owns the FIT recording lifecycle.
+//!
+//! A device app replaces the native ride entirely, so start, pause, lap, save
+//! and discard are all ours. Getting this wrong loses someone's ride, so the
+//! rules here are deliberately conservative:
+//!
+//!   - Discard is never reachable without an explicit confirmation.
+//!   - Auto-pause only pauses; it never stops or saves.
+//!   - Any state we are unsure of is reported as not-recording, because the
+//!     dangerous failure is believing you are recording when you are not.
 class RideRecorder {
 
-    private var _session as ActivityRecording.Session or Null;
-
-    public function initialize() {
+    enum State {
+        IDLE = 0,       // nothing started yet
+        RECORDING = 1,
+        PAUSED = 2,     // timer stopped, session still open and saveable
+        SAVED = 3
     }
 
+    //! Below this speed for AUTO_PAUSE_SAMPLES consecutive seconds we consider
+    //! the bike stopped. 0.8 m/s is walking pace -- low enough not to trip on a
+    //! slow gravel grind, high enough to catch a genuine stop.
+    const AUTO_PAUSE_SPEED = 0.8;
+    const AUTO_PAUSE_SAMPLES = 5;
+    const AUTO_RESUME_SPEED = 1.5;
+
+    private var _session as ActivityRecording.Session or Null = null;
+    private var _state as Number = IDLE;
+    private var _autoPaused as Boolean = false;
+    private var _slowSamples as Number = 0;
+    private var _autoPauseEnabled as Boolean = true;
+    private var _laps as Number = 0;
+
+    public function initialize(autoPause as Boolean) {
+        _autoPauseEnabled = autoPause;
+    }
+
+    public function state() as Number { return _state; }
+    public function laps() as Number { return _laps; }
+    public function isAutoPaused() as Boolean { return _autoPaused; }
+
     public function isRecording() as Boolean {
-        return (_session != null) && _session.isRecording();
+        return _state == RECORDING;
+    }
+
+    //! True once there is something worth saving.
+    public function hasRide() as Boolean {
+        return (_session != null) && (_state == RECORDING || _state == PAUSED);
     }
 
     public function start() as Void {
         if (!(Toybox has :ActivityRecording)) { return; }
+
         if (_session == null) {
             _session = ActivityRecording.createSession({
                 :name => "Ride",
@@ -25,39 +63,91 @@ class RideRecorder {
                 :subSport => Activity.SUB_SPORT_GRAVEL_CYCLING
             });
         }
-        if (_session != null && !_session.isRecording()) {
+        if (_session == null) { return; }
+
+        if (!_session.isRecording()) {
             _session.start();
         }
+        _state = RECORDING;
+        _autoPaused = false;
+        _slowSamples = 0;
     }
 
+    //! Manual pause. Distinct from auto-pause: a rider who pauses deliberately
+    //! should not be un-paused by rolling forward.
     public function pause() as Void {
-        if (isRecording()) {
+        if (_session != null && _session.isRecording()) {
             _session.stop();
         }
+        if (_state == RECORDING) { _state = PAUSED; }
+        _autoPaused = false;
     }
 
-    //! Stop and persist. After this the session is spent.
-    public function save() as Void {
-        if (_session == null) { return; }
-        if (_session.isRecording()) {
-            _session.stop();
-        }
-        _session.save();
-        _session = null;
-    }
-
-    public function discard() as Void {
-        if (_session == null) { return; }
-        if (_session.isRecording()) {
-            _session.stop();
-        }
-        _session.discard();
-        _session = null;
+    public function toggle() as Void {
+        if (_state == RECORDING) { pause(); } else { start(); }
     }
 
     public function addLap() as Void {
-        if (isRecording()) {
+        if (_session != null && _state == RECORDING) {
             _session.addLap();
+            _laps += 1;
+        }
+    }
+
+    public function save() as Void {
+        if (_session == null) { return; }
+        if (_session.isRecording()) { _session.stop(); }
+        _session.save();
+        _session = null;
+        _state = SAVED;
+    }
+
+    //! Only ever called behind a confirmation.
+    public function discard() as Void {
+        if (_session == null) { return; }
+        if (_session.isRecording()) { _session.stop(); }
+        _session.discard();
+        _session = null;
+        _state = IDLE;
+        _laps = 0;
+    }
+
+    //! Auto-pause, driven once per second from the app tick.
+    //!
+    //! Deliberately asymmetric: it takes several slow samples to pause but a
+    //! single moving sample to resume, so a stop is only registered when it is
+    //! real, while pulling away is instant. Never touches a manual pause.
+    public function onTick(speed as Float or Null) as Void {
+        if (!_autoPauseEnabled) { return; }
+        if (_state != RECORDING && !_autoPaused) { return; }
+
+        var moving = (speed != null) && (speed >= AUTO_RESUME_SPEED);
+        var stopped = (speed == null) || (speed < AUTO_PAUSE_SPEED);
+
+        if (_autoPaused) {
+            if (moving) {
+                _autoPaused = false;
+                _slowSamples = 0;
+                if (_session != null && !_session.isRecording()) {
+                    _session.start();
+                }
+                _state = RECORDING;
+            }
+            return;
+        }
+
+        if (_state != RECORDING) { return; }
+
+        if (stopped) {
+            _slowSamples += 1;
+            if (_slowSamples >= AUTO_PAUSE_SAMPLES) {
+                if (_session != null && _session.isRecording()) {
+                    _session.stop();
+                }
+                _autoPaused = true;
+            }
+        } else {
+            _slowSamples = 0;
         }
     }
 }

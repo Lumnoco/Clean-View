@@ -15,6 +15,8 @@ import Toybox.WatchUi;
 class RideView extends WatchUi.MapTrackView {
 
     private var _state as Core.RideState;
+    private var _recorder as RideRecorder;
+    private var _climbWarnAt as Number = 805;
     private var _polyVersion as Number = -1;
 
     //! Temporary: lets the radar ribbon be seen before the core radar model
@@ -22,10 +24,12 @@ class RideView extends WatchUi.MapTrackView {
     private var _fakeRadar as Number = -1;
     private var _fakeGear as Number = -1;
     private var _fakeSpeed as Float or Null = null;
+    private var _fakeHr as Number = -1;
 
-    public function initialize(state as Core.RideState) {
+    public function initialize(state as Core.RideState, recorder as RideRecorder) {
         MapTrackView.initialize();
         _state = state;
+        _recorder = recorder;
 
         setMapMode(WatchUi.MAP_MODE_PREVIEW);
 
@@ -48,6 +52,14 @@ class RideView extends WatchUi.MapTrackView {
 
     public function setFakeSpeed(mps as Float or Null) as Void {
         _fakeSpeed = mps;
+    }
+
+    public function setClimbWarnAt(metres as Number) as Void {
+        _climbWarnAt = metres;
+    }
+
+    public function setFakeHeartRate(bpm as Number) as Void {
+        _fakeHr = bpm;
     }
 
     //! Rebuild the route line only when core reports a new window; rebuilding a
@@ -78,6 +90,8 @@ class RideView extends WatchUi.MapTrackView {
 
         _drawRadarRibbon(dc, w);
         _drawBanner(dc, w);
+        _drawRecordingState(dc);
+        ClimbStrip.draw(dc, w, Theme.MAP_BOTTOM, _state, _climbWarnAt);
         _drawStrip(dc, w, h);
     }
 
@@ -106,6 +120,40 @@ class RideView extends WatchUi.MapTrackView {
         // No radar reporting. Fall back to the preview value if one is set,
         // otherwise -1, which the ribbon paints grey rather than green.
         return (_fakeRadar >= 0) ? _fakeRadar : -1;
+    }
+
+    //! Recording state, shown only when we are NOT recording.
+    //!
+    //! Dark cockpit, and the stakes are asymmetric: believing you are recording
+    //! when you are not costs you the ride, while the reverse costs nothing. So
+    //! silence means recording, and anything else is loud.
+    private function _drawRecordingState(dc as Dc) as Void {
+        if (_recorder.isRecording()) { return; }
+
+        var text = "NOT RECORDING";
+        var color = Theme.DANGER;
+
+        if (_recorder.isAutoPaused()) {
+            text = "AUTO PAUSE";
+            color = Theme.WARN;
+        } else if (_recorder.state() == RideRecorder.PAUSED) {
+            text = "PAUSED";
+            color = Theme.WARN;
+        } else if (_recorder.state() == RideRecorder.SAVED) {
+            text = "SAVED";
+            color = Theme.CLEAR;
+        }
+
+        var pad = 5;
+        var tw = dc.getTextDimensions(text, Graphics.FONT_XTINY)[0];
+        var th = dc.getFontHeight(Graphics.FONT_XTINY);
+        var x = 6;
+        var y = Theme.MAP_TOP + 6;
+
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, y, tw + (pad * 2), th + 4);
+        dc.setColor(Theme.PAPER, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + pad, y + 2, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_LEFT);
     }
 
     //! Turn banner: arrow, distance, street. Inverted so it reads in peripheral
@@ -197,10 +245,7 @@ class RideView extends WatchUi.MapTrackView {
     //! Without one: simply how far you have ridden.
     private function _distanceLabel(info as Activity.Info or Null) as String {
         if (_state.distanceRemaining() == null) { return "DISTANCE"; }
-        var total = _courseTotal(info);
-        // Before the ride starts, total and remaining are the same number, and
-        // showing "REMAINING / 38.4" beside a 38.4 reads as a bug. Say nothing
-        // until the total is genuinely known.
+        var total = _state.routeTotalDistance();
         if (total == null) { return "REMAINING"; }
         return "REMAINING / " + (total / 1000.0).format("%.1f");
     }
@@ -209,16 +254,6 @@ class RideView extends WatchUi.MapTrackView {
         var remaining = _state.distanceRemaining();
         if (remaining != null) { return (remaining / 1000.0).format("%.1f"); }
         return _ridden(info);
-    }
-
-    //! Course length = ridden so far plus what is left. Core should expose this
-    //! directly once the route model is wired to the UI.
-    private function _courseTotal(info as Activity.Info or Null) as Float or Null {
-        var remaining = _state.distanceRemaining();
-        if (remaining == null) { return null; }
-        var ridden = _riddenMetres(info);
-        if (ridden == null || ridden <= 0.0) { return null; }
-        return remaining + ridden;
     }
 
     private function _riddenMetres(info as Activity.Info or Null) as Float or Null {
@@ -248,8 +283,10 @@ class RideView extends WatchUi.MapTrackView {
     }
 
     private function _hr(info as Activity.Info or Null) as String {
-        if (info == null || !(info has :currentHeartRate) || info.currentHeartRate == null) { return "--"; }
-        return info.currentHeartRate.toString();
+        if (info != null && (info has :currentHeartRate) && info.currentHeartRate != null) {
+            return info.currentHeartRate.toString();
+        }
+        return (_fakeHr >= 0) ? _fakeHr.toString() : "--";
     }
 
     //! Gear as a plain position number, 1-based. On a 1x drivetrain the cog

@@ -1,5 +1,12 @@
 <strings>
     <string id="AppName">Ride</string>
+    <string id="sClimbWarn">Warn before a climb</string>
+    <string id="cwOff">Off</string>
+    <string id="cwQuarter">0.25 mi / 400 m</string>
+    <string id="cwHalf">0.5 mi / 800 m</string>
+    <string id="cwOne">1 mi / 1.6 km</string>
+    <string id="cwTwo">2 mi / 3.2 km</string>
+    <string id="sAutoPause">Auto-pause when stopped</string>
     <string id="sAlertGear">Tone at cassette limits</string>
     <string id="sAlertRadar">Tone when radar connects or drops</string>
 </strings>

@@ -1,4 +1,16 @@
 <settings>
+    <setting propertyKey="@Properties.climbWarnAt" title="@Strings.sClimbWarn">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.cwOff</listEntry>
+            <listEntry value="402">@Strings.cwQuarter</listEntry>
+            <listEntry value="805">@Strings.cwHalf</listEntry>
+            <listEntry value="1609">@Strings.cwOne</listEntry>
+            <listEntry value="3219">@Strings.cwTwo</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.autoPause" title="@Strings.sAutoPause">
+        <settingConfig type="boolean"/>
+    </setting>
     <setting propertyKey="@Properties.alertGearLimit" title="@Strings.sAlertGear">
         <settingConfig type="boolean"/>
     </setting>
