@@ -168,8 +168,19 @@ class RideApp extends Application.AppBase {
         Units.refresh();
     }
 
+    //! Save any open ride on teardown.
+    //!
+    //! The back-button guard only covers the one exit the rider drives. This
+    //! covers the rest -- a system-initiated exit, a low-battery shutdown --
+    //! and it saves unconditionally on purpose: an unwanted FIT is deleted in
+    //! Garmin Connect in five seconds, a lost one is gone.
+    //!
+    //! It cannot cover a hard crash or a battery death, and nothing here can.
     public function onStop(state as Dictionary?) as Void {
         if (_tick != null) { _tick.stop(); }
+        if (_recorder != null && (_recorder as RideRecorder).hasRide()) {
+            (_recorder as RideRecorder).save();
+        }
     }
 
     private function _propNum(key as String, fallback as Number) as Number {
