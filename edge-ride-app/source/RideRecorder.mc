@@ -13,6 +13,9 @@ import Toybox.System;
 //!   - Auto-pause only pauses; it never stops or saves.
 //!   - Any state we are unsure of is reported as not-recording, because the
 //!     dangerous failure is believing you are recording when you are not.
+//!   - A missing reading is not evidence of anything. Auto-pause holds its
+//!     state through a null speed rather than counting it towards a stop --
+//!     losing the GPS fix under trees is not the same as standing still.
 class RideRecorder {
 
     enum State {
@@ -121,8 +124,23 @@ class RideRecorder {
         if (!_autoPauseEnabled) { return; }
         if (_state != RECORDING && !_autoPaused) { return; }
 
-        var moving = (speed != null) && (speed >= AUTO_RESUME_SPEED);
-        var stopped = (speed == null) || (speed < AUTO_PAUSE_SPEED);
+        // A null speed is `Activity.Info.currentSpeed` with no GPS fix. It is
+        // an absence of information, not a reading of zero, so the tick is
+        // skipped whole: the slow-sample count is neither advanced nor reset.
+        //
+        // Advancing it auto-paused a descent under tree cover after five
+        // seconds of lost fix and dropped that time and distance from the FIT.
+        // Resetting it would be the mirror bug -- a rider who stops at a
+        // junction and then loses the fix would never reach the count at all.
+        //
+        // The trade this leaves: stopping *and* losing the fix at the same
+        // moment, under a bridge or in a tunnel, never auto-pauses. That is the
+        // safe direction. A little extra recorded standing time is recoverable;
+        // distance missing from the FIT is not.
+        if (speed == null) { return; }
+
+        var moving = speed >= AUTO_RESUME_SPEED;
+        var stopped = speed < AUTO_PAUSE_SPEED;
 
         if (_autoPaused) {
             if (moving) {
