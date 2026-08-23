@@ -1,30 +1,38 @@
 # Status
 
-Last updated 2026-08-22. Read this first when picking the project back up.
+Last updated 2026-08-22 (evening). Read this first when picking the project back up.
 
 ## Immediate next action
 
-**Ride it.** Everything works at the bench; nothing has been tested in motion.
+**Ride it.** Field test is planned for the next daylight hours. Everything below
+the bench line is unproven, and the recording lifecycle has never recorded a
+real ride.
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
 Connect and forwards to Strava, *before* trusting it with a ride you care about.
-The recording lifecycle has never recorded a real ride.
+
+**Confirm the right build is on the device before setting off:** the top-right
+metric label reads `MPH` or `KM/H` on current builds and `SPEED` on anything
+before `a2705dd`. One glance, no menu. A stale sideload already cost an hour
+once -- heart rate stuck at 148 with distance showing `--` is the *old* build's
+signature, not a regression.
 
 Then watch for, in rough order of how likely they are to disappoint:
 
+- The buttons (`799015c`, never pressed on hardware). START should start and
+  stop, LAP should add a lap, and back with a ride open should offer to save
+  rather than exiting. Confirm START does not double-toggle.
 - GPS quality against the route line, and whether off-course fires sensibly.
-  Deliberately ride off the route to hear it: TONE_ALARM, then again each time
-  the error doubles, then TONE_START when you are back. The pill on the map
-  says how far off and which way the route lies.
-- The turn banner at an actual junction — is 500 m the right lead, is the arrow
+  Deliberately ride off the route: TONE_ALARM, again each time the error
+  doubles, TONE_START when back on. The pill says how far off and which way.
+- The turn banner at an actual junction -- is 500 m the right lead, is the arrow
   readable at speed
-- Whether the climb tones land where you would want them: one before the climb
-  at the "warn before a climb" distance, one at the summit
+- The climb tones: one before the climb at the warn distance, one at the summit
 - Varia radar with the real sensor; SRAM AXS gear index with the real groupset
 - Battery drain over hours, since map rendering is not free
 - Whether the climb strip's segmentation matches what the road actually does
 
-If it crashes, pull the log — it names the exact file and line:
+If it crashes, pull the log -- it names the exact file and line:
 
 ```
 /opt/homebrew/bin/mtp-getfile <id> /tmp/ciq.log     # id from mtp-files | grep CIQ_LOG
@@ -51,7 +59,11 @@ Verified on the physical Edge 540 unless noted.
 - **Route ingestion end to end**: Cloudflare Worker → RideWithGPS → simplified,
   turn-mapped, base64 chunks → device decode. Verified against a live account;
   a decoded chunk checks out as correct coordinates.
-- 102 device tests, 23 proxy tests, all passing.
+- **The ride screen has now been seen**, in the simulator, with a real route
+  loaded: cartography, route line, position marker, the metric strip in statute
+  units, dashes where nothing real is reporting, and the recording pill
+  responding to the buttons. First visual confirmation of any of it.
+- 104 device tests, 23 proxy tests, all passing.
 
 ## What is built but unproven
 
@@ -61,8 +73,12 @@ Everything remaining is a question only a moving bike answers.
   real junction.
 - Every alert as a *sound*. The decisions are tested; which tone comes out, and
   whether it is audible over wind at 40 km/h, is not.
-- The pill stack's layout on a real screen: the off-course and DEMO pills have
-  never been seen, only compiled.
+- The off-course pill and the DEMO pill. The pill stack renders (the recording
+  pill was seen in the simulator) but neither of those two conditions is
+  reachable without a position feed, so both are still unseen.
+- Every button. Wired against the SDK's device profile, never pressed on
+  hardware. Including whether back really would have exited without saving --
+  the guard is built on reading the lifecycle, not on watching it fail.
 - Varia radar with a real sensor; SRAM AXS gear index with the real groupset.
 - FIT save → Garmin Connect → Strava.
 - Battery drain over a multi-hour ride.
@@ -95,6 +111,13 @@ Garmin SDK exposes no turn manoeuvre types at all.
   nullable-typed value compiles then crashes. Use `Test.assert(x == null)`.
 - Monkey C has **no `interface` keyword**, and **no `private` on module-level
   functions**.
+- **`format("%d")` truncates, it does not round.** 152.4 m is 500.00 ft and
+  printed itself as "499 ft" -- an error always in the same direction, which is
+  the kind riders learn to distrust. `Units` rounds, and picks the unit from the
+  rounded value so number and unit cannot disagree at a crossover.
+- **There is no map zoom API.** Nothing in the 9.2.0 API matches `zoom`. Zoom is
+  the size of the rectangle passed to `setMapVisibleArea`, and the cost of
+  changing it is tile rasterisation, not arithmetic.
 - Measure font metrics at runtime. `FONT_NUMBER_THAI_HOT` reports 209 px on a
   454 px screen while its glyphs occupy ~88 px.
 
@@ -108,6 +131,15 @@ Garmin SDK exposes no turn manoeuvre types at all.
 - **Sideloading:** quit Garmin Express (it holds the USB interface), then use
   **OpenMTP** to drag the `.prg` into `Garmin/Apps`. `libmtp`'s CLI can read
   files and logs but cannot write into a subfolder.
+- **Screenshot the simulator window, never the display.** Full-screen capture
+  takes in whatever else is open. Get the window id and capture only it:
+
+  ```
+  swift tools/simulator-window-id.swift     # filters CGWindowList for the sim
+  screencapture -x -o -l <id> out.png
+  ```
+
+  Needs Screen Recording permission for the terminal, which is granted.
 - **`edge-ride-app/source/Config.mc` holds the proxy URL and token** and is
   marked `skip-worktree`, so local edits stay local. Sideloaded apps do not get
   settings through Garmin Connect Mobile, which is why the config is compiled in.
@@ -135,16 +167,29 @@ while UI work proceeded in parallel. That boundary has held.
 
 ## Open work
 
-Tracked in Linear under **Garmin Ride App**. 17 of 20 issues closed. Remaining:
+Tracked in Linear under **Garmin Ride App**, which is a personal task list --
+edit it freely. 17 of 26 issues closed. Open, roughly in the order that matters:
 
-- **KEV-47** field test on the physical device — *in progress*, bench work done
-- **KEV-39** recording lifecycle — *in progress*: built, never exercised on a
-  real ride
+- **KEV-47** field test -- *in progress*, bench work done, nothing ridden
+- **KEV-39** recording lifecycle -- *in progress*: built, never exercised
+- **KEV-53** buttons -- *in progress*: implemented in `799015c`, unverified on
+  hardware. Three specific checks are listed in its comment.
 - **KEV-49** alert vibration, and radar tones that track threat level. Split out
-  of KEV-44, which shipped tones only. Vibration is the one that matters before
-  a long ride: every alert is audible-only today, and the moment each exists for
-  is the moment audio is worst.
-- **KEV-46** Venu 4 watch face — paused, see `venu-watchface/README.md`
+  of KEV-44, which shipped tones only. Vibration matters most: every alert is
+  audible-only, and the moment each exists for is the moment audio is worst.
+- **KEV-54** on-device settings, since a sideloaded app never sees Connect
+  Mobile's
+- **KEV-55** every ride records as gravel, road rides included. Wants a
+  road/gravel setting with an override at start -- the sport is fixed when the
+  session is created and cannot be corrected mid-ride.
+- **KEV-56** map zoom, manual on up/down and automatic with speed. There is no
+  zoom API at all; zoom is the size of the rectangle given to
+  `setMapVisibleArea`. Cheap to compute, expensive to *render* -- the design
+  constraint is how rarely the visible area may change.
+- **KEV-46** Venu 4 watch face -- paused, see `venu-watchface/README.md`
+- **KEV-57** someday: publish to the Connect IQ Store. Deliberately not
+  scheduled. Four sub-issues; the first (KEV-58, asking RideWithGPS whether a
+  distributed app is even allowed) gates the rest.
 
 ## Known rough edges
 
