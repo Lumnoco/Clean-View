@@ -183,6 +183,23 @@ class RideApp extends Application.AppBase {
     }
 }
 
+//! Ride screen input.
+//!
+//! The Edge 540 has six inputs and the SDK's own device profile says what each
+//! one is for. Matching that is not a nicety: a rider's thumb goes where it has
+//! gone on every Edge they have owned, and an app that answers a different
+//! button is an app they fight.
+//!
+//!   bottom-left  lap    KEY_LAP, no behavior mapping   -> add lap
+//!   bottom-right start  KEY_START, no behavior mapping -> start/stop
+//!   left upper   up     previousPage                   -> unassigned, see KEV-56
+//!   left lower   down   nextPage                       -> unassigned, see KEV-56
+//!   right upper  enter  onSelect, onMenu on hold       -> start/stop, ride menu
+//!   right lower  esc    onBack                         -> guarded exit
+//!
+//! `lap` and `start` carry no behavior, so they are reachable only through
+//! onKey. Everything onKey does not claim must fall through with false, or the
+//! matching behavior never runs.
 class RideDelegate extends WatchUi.BehaviorDelegate {
 
     private var _recorder as RideRecorder;
@@ -192,16 +209,75 @@ class RideDelegate extends WatchUi.BehaviorDelegate {
         _recorder = recorder;
     }
 
-    //! Start/stop, mirroring the native ride control so muscle memory carries
-    //! over. Never saves or discards -- those are menu actions.
+    //! The two front buttons, which are the ones a rider actually uses at speed.
+    public function onKey(evt as WatchUi.KeyEvent) as Boolean {
+        var key = evt.getKey();
+
+        if (key == WatchUi.KEY_START) {
+            _toggle();
+            return true;
+        }
+        if (key == WatchUi.KEY_LAP) {
+            _recorder.addLap();
+            WatchUi.requestUpdate();
+            return true;
+        }
+        return false;
+    }
+
+    //! The right-edge button. Kept as a second way to start and stop because it
+    //! costs nothing, but START under the thumb is the one that matters.
     public function onSelect() as Boolean {
-        _recorder.toggle();
-        WatchUi.requestUpdate();
+        _toggle();
         return true;
     }
 
     public function onMenu() as Boolean {
         WatchUi.pushView(RideMenu.build(), new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
+        return true;
+    }
+
+    //! Back exits a device app, and exiting with a session open is how you lose
+    //! a ride: nothing saves it on the way out.
+    //!
+    //! So back is only an exit when there is nothing to lose. With a ride open
+    //! it offers to save first, and the offer defaults to no -- the rider who
+    //! genuinely wants to throw a ride away can say so through the menu, where
+    //! discard already lives behind its own confirmation.
+    public function onBack() as Boolean {
+        if (!_recorder.hasRide()) {
+            return false;   // nothing open: let the system exit as usual
+        }
+        WatchUi.pushView(
+            new WatchUi.Confirmation("Save ride and exit?"),
+            new ExitDelegate(_recorder),
+            WatchUi.SLIDE_IMMEDIATE
+        );
+        return true;
+    }
+
+    private function _toggle() as Void {
+        _recorder.toggle();
+        WatchUi.requestUpdate();
+    }
+}
+
+//! Defaults to NO, like discard. A rider stabbing at buttons in the rain should
+//! not end their ride by accident, even into a saved file.
+class ExitDelegate extends WatchUi.ConfirmationDelegate {
+
+    private var _recorder as RideRecorder;
+
+    public function initialize(recorder as RideRecorder) {
+        ConfirmationDelegate.initialize();
+        _recorder = recorder;
+    }
+
+    public function onResponse(response as WatchUi.Confirm) as Boolean {
+        if (response == WatchUi.CONFIRM_YES) {
+            _recorder.save();
+            System.exit();
+        }
         return true;
     }
 }
