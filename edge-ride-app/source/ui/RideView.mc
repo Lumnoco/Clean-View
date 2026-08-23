@@ -15,6 +15,11 @@ import Toybox.WatchUi;
 //! renders and nothing else.
 class RideView extends WatchUi.MapTrackView {
 
+    //! How far ahead the band goes loud. STATUS.md lists "is 500 m the right
+    //! lead" as an open field-test question, so it is a named constant rather
+    //! than a literal buried in a comparison.
+    private const BANNER_LEAD_M = 500.0;
+
     private var _state as Core.RideState;
     private var _recorder as RideRecorder;
     private var _climbWarnAt as Number = 805;
@@ -228,32 +233,84 @@ class RideView extends WatchUi.MapTrackView {
         dc.drawText(x + pad, y + 2, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_LEFT);
     }
 
-    //! Turn banner: arrow, distance, street. Inverted so it reads in peripheral
-    //! vision, and only present when a turn is actually close -- dark cockpit.
+    //! The direction band. Present for the whole ride whenever a route is
+    //! loaded, and absent for the whole ride when one is not.
+    //!
+    //! It used to hide itself beyond 500 m, which left 16% of the panel blank
+    //! for roughly 95% of a ride. That was a misreading of dark cockpit: rule 6
+    //! is about *alerts*, not instruments. An altimeter is not hidden until you
+    //! are near terrain. A band that appears and disappears also works against
+    //! position constancy harder than a permanently-occupied one does.
+    //!
+    //! So emphasis is graded instead of presence. Far from a turn it is quiet
+    //! -- ink on paper, the same weight as the rest of the screen. Inside the
+    //! lead distance it inverts, which is what makes it register in peripheral
+    //! vision at the moment it matters.
+    //!
+    //! No route means no turns for the whole session, so the band is not drawn
+    //! at all. Loading a route mid-ride brings it back -- a page may
+    //! re-configure on an explicit rider action, never on ambient data.
     private function _drawBanner(dc as Dc, w as Number) as Void {
+        if (!_state.hasRoute()) { return; }
+
         var dist = _state.nextTurnDistance();
-        if (dist == null || dist > 500.0) { return; }
+        var near = (dist != null) && ((dist as Float) <= BANNER_LEAD_M);
 
         var top = Theme.RADAR_H;
-        dc.setColor(Theme.INK, Theme.INK);
+        var ink = near ? Theme.PAPER : Theme.INK;
+        var quiet = near ? Theme.RULE : Theme.MUTED;
+
+        dc.setColor(near ? Theme.INK : Theme.PAPER, near ? Theme.INK : Theme.PAPER);
         dc.fillRectangle(0, top, w, Theme.BANNER_H);
+        if (!near) {
+            dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(2);
+            dc.drawLine(0, top + Theme.BANNER_H, w, top + Theme.BANNER_H);
+        }
 
-        TurnArrow.draw(dc, 6, top + 8, 36, _state.nextTurnType(), Theme.PAPER);
+        dc.setColor(quiet, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(6, top + 10, Theme.F_LABEL, "NEXT TURN",
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        var text = Units.nearValue(dist as Float);
-        var numY = top + ((Theme.BANNER_H - 42) / 2);
-        dc.setColor(Theme.PAPER, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(50, numY, Graphics.FONT_NUMBER_MEDIUM, text, Graphics.TEXT_JUSTIFY_LEFT);
+        TurnArrow.draw(dc, 6, top + 18, 30, _state.nextTurnType(), ink);
 
-        var numW = dc.getTextDimensions(text, Graphics.FONT_NUMBER_MEDIUM)[0];
-        dc.drawText(50 + numW + 3, numY + 22, Graphics.FONT_SMALL, Units.nearUnit(dist as Float),
-                    Graphics.TEXT_JUSTIFY_LEFT);
+        // Distance, then its unit alongside -- same idiom as the speed hero.
+        var text = (dist == null) ? "--" : Units.nearValue(dist as Float);
+        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(44, top + 36, Theme.F_MON, text,
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var used = 44 + dc.getTextWidthInPixels(text, Theme.F_MON) + 4;
+        if (dist != null) {
+            dc.setColor(quiet, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(used, top + 40, Theme.F_REF, Units.nearUnit(dist as Float),
+                        Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            used += dc.getTextWidthInPixels(Units.nearUnit(dist as Float), Theme.F_REF) + 6;
+        }
 
+        // Right-justified with no truncation, the street name runs straight
+        // into the distance -- "Old Stagecoach Road" is 19 characters against
+        // roughly an 18-character budget. Measure and clip.
         var name = _state.nextTurnName();
         if (name != null) {
-            dc.drawText(w - 6, top + ((Theme.BANNER_H - 14) / 2), Graphics.FONT_TINY, name,
-                        Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w - 6, top + 36, Theme.F_REF, _fit(dc, name as String, w - 6 - used),
+                        Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
+    }
+
+    //! Trim to fit, with an ellipsis. Measured rather than assumed: character
+    //! budgets are a guess and this font is not fixed width.
+    private function _fit(dc as Dc, text as String, avail as Number) as String {
+        if (avail <= 0) { return ""; }
+        if (dc.getTextWidthInPixels(text, Theme.F_REF) <= avail) { return text; }
+        var out = text;
+        while (out.length() > 1) {
+            out = out.substring(0, out.length() - 1) as String;
+            if (dc.getTextWidthInPixels(out + "...", Theme.F_REF) <= avail) {
+                return out + "...";
+            }
+        }
+        return "";
     }
 
     //! Metric strip, option A: a 2x2 grid of live metrics over one quiet rail.
