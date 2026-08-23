@@ -34,7 +34,10 @@ class RideApp extends Application.AppBase {
         _recorder = new RideRecorder(_prop("autoPause", true));
         _alerts = new Alerts({
             :gear        => _prop("alertGearLimit", true),
+            // Two switches, because they are alerts about different things: one
+            // is the sensor's connectivity, the other is a vehicle closing.
             :radar       => _prop("alertRadarState", true),
+            :radarThreat => _prop("alertRadarThreat", true),
             :offCourse   => _prop("alertOffCourse", true),
             :climb       => _prop("alertClimb", true),
             // Deliberately the same distance the climb strip warns at, so the

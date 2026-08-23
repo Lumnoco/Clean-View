@@ -23,6 +23,9 @@
     <setting propertyKey="@Properties.alertRadarState" title="@Strings.sAlertRadar">
         <settingConfig type="boolean"/>
     </setting>
+    <setting propertyKey="@Properties.alertRadarThreat" title="@Strings.sAlertRadarThreat">
+        <settingConfig type="boolean"/>
+    </setting>
     <setting propertyKey="@Properties.alertOffCourse" title="@Strings.sAlertOffCourse">
         <settingConfig type="boolean"/>
     </setting>

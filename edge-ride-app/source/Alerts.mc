@@ -20,11 +20,31 @@ import Toybox.System;
 //!   gear at the high stop     TONE_ALERT_HI
 //!   radar connected           TONE_SUCCESS
 //!   radar dropped             TONE_FAILURE
-//!   off course                TONE_ALARM
-//!   further off course        TONE_ALARM
+//!   off course                two long falling pulses     + backlight
+//!   further off course        three long falling pulses   + backlight
+//!   vehicle closing fast      three fast rising pulses    + backlight
 //!   back on course            TONE_START
 //!   climb ahead               TONE_INTERVAL_ALERT
 //!   summit                    TONE_LAP
+//!
+//! **This device cannot vibrate.** KEV-49 asked for a vibration vocabulary
+//! because the alerts that matter most fire at 40 km/h, where the buzzer is
+//! under the wind. Measured on the edge540 profile: `Attention has :vibrate` is
+//! false, and it is false for every one of the twenty Edge devices in the SDK
+//! (no `VibeProfile` in any of their API surfaces, where every watch has it).
+//! Worse, `DeviceSettings.vibrateOn` still reads **true** on the Edge, so the
+//! settings flag is not evidence of a motor -- only the `has` check is.
+//!
+//! So the urgency vocabulary is carried by rhythm and pitch instead. The three
+//! alerts a rider must *act* on get a custom `ToneProfile` pattern rather than a
+//! stock tone: two falling pulses for off course, three for worse, and a fast
+//! rising triple for a car closing. They are meant to be told apart by rhythm
+//! alone, with no glance and no memory for pitch. Each also kicks the backlight,
+//! which is the only other channel this hardware has and the one that survives
+//! being under a wind roar.
+//!
+//! Whether any of that is audible at speed is still unproven -- the simulator
+//! only proves the call does not throw.
 class Alerts {
 
     //! What fired on the most recent update, as a bitmask.
@@ -41,13 +61,28 @@ class Alerts {
         EVENT_OFF_COURSE_WORSE = 16,
         EVENT_BACK_ON_COURSE   = 32,
         EVENT_CLIMB_AHEAD      = 64,
-        EVENT_SUMMIT           = 128
+        EVENT_SUMMIT           = 128,
+        EVENT_THREAT_FAST      = 256
+    }
+
+    //! Custom tone patterns, for the alerts that must survive wind noise.
+    //! PATTERN_NONE means "use the stock tone passed alongside".
+    enum Pattern {
+        PATTERN_NONE       = 0,
+        PATTERN_OFF_COURSE = 1,
+        PATTERN_WORSE      = 2,
+        PATTERN_CLOSING    = 3
     }
 
     private var _gearLimit as Boolean = false;
     private var _radarUp as Boolean = false;
     private var _seenGear as Boolean = false;
     private var _seenRadar as Boolean = false;
+
+    //! Worst threat level seen on the previous update. THREAT_NONE, not null:
+    //! a radar that is not reporting is rearmed rather than remembered. See
+    //! _checkThreat.
+    private var _threat as Number = Core.THREAT_NONE;
 
     private var _offCourse as Boolean = false;
     private var _alertedAt as Float or Null = null;   // metres off, at the last off-course tone
@@ -57,6 +92,7 @@ class Alerts {
 
     private var _gearEnabled as Boolean = true;
     private var _radarEnabled as Boolean = true;
+    private var _radarThreatEnabled as Boolean = true;
     private var _offCourseEnabled as Boolean = true;
     private var _climbEnabled as Boolean = true;
     private var _climbWarnAt as Number = 805;
@@ -64,13 +100,15 @@ class Alerts {
 
     private var _events as Number = EVENT_NONE;
 
-    //! Options: :gear, :radar, :offCourse, :climb (all Boolean), :climbWarnAt
+    //! Options: :gear, :radar, :radarThreat, :offCourse, :climb (all Boolean),
+    //! :climbWarnAt
     //! (metres, 0 disables the climb-ahead warning) and :silent, which records
     //! events without playing tones and exists only for tests.
     public function initialize(options as Dictionary or Null) {
         if (options == null) { return; }
         if (options.hasKey(:gear))      { _gearEnabled = options[:gear] as Boolean; }
         if (options.hasKey(:radar))     { _radarEnabled = options[:radar] as Boolean; }
+        if (options.hasKey(:radarThreat)) { _radarThreatEnabled = options[:radarThreat] as Boolean; }
         if (options.hasKey(:offCourse)) { _offCourseEnabled = options[:offCourse] as Boolean; }
         if (options.hasKey(:climb))     { _climbEnabled = options[:climb] as Boolean; }
         if (options.hasKey(:silent))    { _silent = options[:silent] as Boolean; }
@@ -94,7 +132,7 @@ class Alerts {
         updateFrom(state.isOffCourse(), state.offCourseDistance(),
                    state.inClimb(), state.distanceToNextClimb(),
                    (next == null) ? null : (next as Core.Climb).startDistance,
-                   index, count, state.radarAvailable());
+                   index, count, state.radarWorst());
     }
 
     //! Everything in update() below the Activity.Info and RideState unpacking.
@@ -108,11 +146,11 @@ class Alerts {
         inClimb as Boolean, distanceToNextClimb as Float or Null,
         nextClimbStart as Float or Null,
         gearIndex as Number or Null, gearCount as Number or Null,
-        radarUp as Boolean
+        radarWorst as Number or Null
     ) as Void {
         _events = EVENT_NONE;
         _checkGear(gearIndex, gearCount);
-        _checkRadar(radarUp);
+        _checkRadar(radarWorst);
         _checkOffCourse(offCourse, offCourseDistance);
         _checkClimb(inClimb, distanceToNextClimb, nextClimbStart);
     }
@@ -130,6 +168,7 @@ class Alerts {
         _seenGear = false;
         _radarUp = false;
         _seenRadar = false;
+        _threat = Core.THREAT_NONE;
         _offCourse = false;
         _alertedAt = null;
         _inClimb = false;
@@ -161,26 +200,66 @@ class Alerts {
         if (atLimit && !_gearLimit && _gearEnabled) {
             // Different pitch per end, so you know which limit you hit without
             // looking down.
-            _fire(EVENT_GEAR_LIMIT, atHigh ? Attention.TONE_ALERT_HI : Attention.TONE_ALERT_LO);
+            _fire(EVENT_GEAR_LIMIT, atHigh ? Attention.TONE_ALERT_HI : Attention.TONE_ALERT_LO,
+                  PATTERN_NONE);
         }
         _gearLimit = atLimit;
     }
 
-    //! Radar coming and going matters because the ribbon's green means
-    //! "checked, clear". Losing the sensor silently would leave you trusting a
-    //! signal that is no longer being made.
-    private function _checkRadar(up as Boolean) as Void {
+    //! Radar, in the order that matters: the vehicle first, the sensor second.
+    //!
+    //! It used to be the other way round -- the sensor connecting and dropping
+    //! were the *only* radar alerts, and a car closing at 30 km/h more than you
+    //! made no sound at all. Connectivity housekeeping got the rider's attention
+    //! and the two-tonne object behind them did not.
+    //!
+    //! Availability is derived from the threat rather than passed alongside it,
+    //! so the two cannot disagree: Core reports null when the radar is not
+    //! reporting, and THREAT_NONE when it is reporting a clear road. "No idea"
+    //! and "nothing there" are different facts and this is where that matters.
+    private function _checkRadar(worst as Number or Null) as Void {
+        var up = (worst != null);
+
+        // Do not announce whatever the sensor happened to be doing at startup.
         if (!_seenRadar) {
             _seenRadar = true;
             _radarUp = up;
-            return;
-        }
-
-        if (up != _radarUp && _radarEnabled) {
+        } else if (up != _radarUp && _radarEnabled) {
+            // Still worth knowing, because the ribbon's green means "checked,
+            // clear" -- losing the sensor silently would leave the rider
+            // trusting a signal no longer being made. But it is housekeeping,
+            // so it keeps the quiet stock tones and no backlight.
             _fire(up ? EVENT_RADAR_UP : EVENT_RADAR_DOWN,
-                  up ? Attention.TONE_SUCCESS : Attention.TONE_FAILURE);
+                  up ? Attention.TONE_SUCCESS : Attention.TONE_FAILURE, PATTERN_NONE);
         }
         _radarUp = up;
+
+        _checkThreat(worst);
+    }
+
+    //! Fires when a vehicle starts closing fast, and only then.
+    //!
+    //! THREAT_APPROACHING deliberately makes no sound. On any road with traffic
+    //! that state is the normal case, and an alert that fires for every car
+    //! behind you is one you stop hearing within a mile -- which would cost the
+    //! fast-approaching alert its meaning too. The ribbon already shows every
+    //! target; sound is reserved for the one that changes what you do.
+    //!
+    //! Unlike the sensor transitions, this *does* fire on the very first sample.
+    //! A car closing is a fact about the road right now, not an artifact of when
+    //! the app happened to start.
+    //!
+    //! A silent radar rearms it: reading null as THREAT_NONE means a sensor that
+    //! drops and reconnects onto a car already closing alerts again, rather than
+    //! staying quiet because it "already alerted" about a threat it then lost
+    //! track of.
+    private function _checkThreat(worst as Number or Null) as Void {
+        var level = (worst == null) ? Core.THREAT_NONE : worst;
+
+        if (level >= Core.THREAT_FAST && _threat < Core.THREAT_FAST && _radarThreatEnabled) {
+            _fire(EVENT_THREAT_FAST, Attention.TONE_ALERT_HI, PATTERN_CLOSING);
+        }
+        _threat = level;
     }
 
     //! The most important alert in the app.
@@ -210,7 +289,7 @@ class Alerts {
 
         if (!off) {
             if (_offCourse && _offCourseEnabled) {
-                _fire(EVENT_BACK_ON_COURSE, Attention.TONE_START);
+                _fire(EVENT_BACK_ON_COURSE, Attention.TONE_START, PATTERN_NONE);
             }
             _offCourse = false;
             _alertedAt = null;
@@ -220,7 +299,7 @@ class Alerts {
         if (!_offCourse) {
             _offCourse = true;
             _alertedAt = (distance == null) ? null : distance;
-            if (_offCourseEnabled) { _fire(EVENT_OFF_COURSE, Attention.TONE_ALARM); }
+            if (_offCourseEnabled) { _fire(EVENT_OFF_COURSE, Attention.TONE_ALARM, PATTERN_OFF_COURSE); }
             return;
         }
 
@@ -233,7 +312,7 @@ class Alerts {
         }
         if (distance >= (_alertedAt as Float) * 2.0) {
             _alertedAt = distance;
-            if (_offCourseEnabled) { _fire(EVENT_OFF_COURSE_WORSE, Attention.TONE_ALARM); }
+            if (_offCourseEnabled) { _fire(EVENT_OFF_COURSE_WORSE, Attention.TONE_ALARM, PATTERN_WORSE); }
         }
     }
 
@@ -255,7 +334,7 @@ class Alerts {
             && distanceToNextClimb <= _climbWarnAt.toFloat()
             && !_alreadyWarned(nextClimbStart as Float)) {
             _warnedClimb = nextClimbStart;
-            _fire(EVENT_CLIMB_AHEAD, Attention.TONE_INTERVAL_ALERT);
+            _fire(EVENT_CLIMB_AHEAD, Attention.TONE_INTERVAL_ALERT, PATTERN_NONE);
         }
 
         // Do not congratulate anyone for a summit we never saw them climb.
@@ -266,7 +345,7 @@ class Alerts {
         }
 
         if (_inClimb && !inClimb && _climbEnabled) {
-            _fire(EVENT_SUMMIT, Attention.TONE_LAP);
+            _fire(EVENT_SUMMIT, Attention.TONE_LAP, PATTERN_NONE);
         }
         _inClimb = inClimb;
     }
@@ -280,19 +359,74 @@ class Alerts {
         return d < 1.0;
     }
 
-    private function _fire(event as Number, tone as Attention.Tone) as Void {
+    //! `pattern` is optional: PATTERN_NONE plays the stock tone alone, which is
+    //! what the housekeeping alerts want. Anything else is an alert the rider
+    //! has to act on, so it gets the custom rhythm and a backlight kick, with
+    //! the stock tone kept as the fallback for a device with no ToneProfile.
+    private function _fire(event as Number, tone as Attention.Tone, pattern as Number) as Void {
         _events |= event;
-        _tone(tone);
+        _tone(tone, pattern);
+        if (pattern != PATTERN_NONE) { _backlight(); }
     }
 
-    private function _tone(tone as Attention.Tone) as Void {
+    private function _tone(tone as Attention.Tone, pattern as Number) as Void {
         if (_silent) { return; }
         if (!(Attention has :playTone)) { return; }
         if (!System.getDeviceSettings().tonesOn) { return; }
         try {
-            Attention.playTone(tone);
+            if (pattern != PATTERN_NONE && (Attention has :ToneProfile)) {
+                Attention.playTone({:toneProfile => _profile(pattern)});
+            } else {
+                Attention.playTone(tone);
+            }
         } catch (e) {
             // Tones are a courtesy; never let one interrupt a ride.
+        }
+    }
+
+    //! Built at fire time rather than held as state. These are rare events, and
+    //! an Alerts object that allocated three tone arrays on construction would
+    //! be paying for them on every ride that never goes off course.
+    //!
+    //! Pitches sit near 2.7 kHz, where hearing is most sensitive and where a
+    //! Garmin buzzer is loudest; a silent profile is how a gap is spelled. The
+    //! rhythms are meant to be told apart with no memory for pitch at all:
+    //! two-slow, three-slow, three-fast.
+    private function _profile(pattern as Number) as Array<Attention.ToneProfile> {
+        if (pattern == PATTERN_CLOSING) {
+            // Rising and quick: something is coming up behind you.
+            return [new Attention.ToneProfile(2200, 90),
+                    new Attention.ToneProfile(0, 60),
+                    new Attention.ToneProfile(2700, 90),
+                    new Attention.ToneProfile(0, 60),
+                    new Attention.ToneProfile(3200, 140)] as Array<Attention.ToneProfile>;
+        }
+        if (pattern == PATTERN_WORSE) {
+            // The off-course voice, said three times: same fact, and worse.
+            return [new Attention.ToneProfile(2700, 250),
+                    new Attention.ToneProfile(0, 120),
+                    new Attention.ToneProfile(2300, 250),
+                    new Attention.ToneProfile(0, 120),
+                    new Attention.ToneProfile(1900, 350)] as Array<Attention.ToneProfile>;
+        }
+        // PATTERN_OFF_COURSE: falling, slow, twice. Wrong way.
+        return [new Attention.ToneProfile(2700, 250),
+                new Attention.ToneProfile(0, 120),
+                new Attention.ToneProfile(1900, 350)] as Array<Attention.ToneProfile>;
+    }
+
+    //! The only alert channel this hardware has besides sound.
+    //!
+    //! It is not a substitute for vibration -- in direct sun it may be invisible
+    //! -- but it costs nothing, it is the one cue that works while the wind is
+    //! loudest, and at dusk it is genuinely the first thing you notice.
+    private function _backlight() as Void {
+        if (_silent) { return; }
+        if (!(Attention has :backlight)) { return; }
+        try {
+            Attention.backlight(true);
+        } catch (e) {
+            // Throws when the device is in a low-power state. Never fatal.
         }
     }
 }
