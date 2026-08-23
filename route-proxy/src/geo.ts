@@ -50,7 +50,21 @@ function perpendicular(
  * Endpoints are always kept, so the route never gets shorter at either end.
  */
 export function simplify(points: Point[], toleranceM: number): Point[] {
-  if (points.length <= 2 || toleranceM <= 0) return points;
+  const keep = simplifyIndices(points, toleranceM);
+  if (keep.length === points.length) return points;
+  return keep.map((i) => points[i]!);
+}
+
+/**
+ * The indices `simplify` would keep, in order.
+ *
+ * Exposed separately because simplification shortens the route -- it cuts
+ * corners -- so anything measured against the *original* polyline (cue sheet
+ * distances, notably) has to be mapped onto the new frame, and that needs to
+ * know which points survived.
+ */
+export function simplifyIndices(points: Point[], toleranceM: number): number[] {
+  if (points.length <= 2 || toleranceM <= 0) return points.map((_, i) => i);
 
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
@@ -81,7 +95,9 @@ export function simplify(points: Point[], toleranceM: number): Point[] {
     }
   }
 
-  return points.filter((_, i) => keep[i] === 1);
+  const out: number[] = [];
+  for (let i = 0; i < points.length; i++) if (keep[i] === 1) out.push(i);
+  return out;
 }
 
 /** Fill in cumulative distance. Recomputed after simplification, not carried
@@ -95,4 +111,47 @@ export function withDistances(points: Point[]): Point[] {
     }
     return { ...p, dist: running };
   });
+}
+
+/**
+ * Cumulative distance along a polyline in our own frame, one entry per point.
+ */
+export function cumulative(points: Point[]): number[] {
+  const out: number[] = new Array(points.length);
+  let running = 0;
+  for (let i = 0; i < points.length; i++) {
+    if (i > 0) {
+      const prev = points[i - 1]!;
+      const p = points[i]!;
+      running += metresBetween(prev.lat, prev.lon, p.lat, p.lon);
+    }
+    out[i] = running;
+  }
+  return out;
+}
+
+/**
+ * Map a distance from one frame onto another, given the two frames sampled at
+ * the same set of anchor points.
+ *
+ * `from` and `to` must be the same length and both non-decreasing. Between
+ * anchors the map is linear; outside them it clamps.
+ */
+export function remapDistance(d: number, from: number[], to: number[]): number {
+  const n = Math.min(from.length, to.length);
+  if (n === 0 || !Number.isFinite(d)) return d;
+  if (d <= from[0]!) return to[0]!;
+  if (d >= from[n - 1]!) return to[n - 1]!;
+
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (from[mid]! <= d) lo = mid;
+    else hi = mid;
+  }
+
+  const span = from[hi]! - from[lo]!;
+  const f = span <= 0 ? 0 : (d - from[lo]!) / span;
+  return to[lo]! + (to[hi]! - to[lo]!) * f;
 }

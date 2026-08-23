@@ -1,7 +1,9 @@
 import type { Env } from "./env";
-import { simplify, withDistances } from "./geo";
+import { simplifyIndices, withDistances, cumulative, remapDistance } from "./geo";
 import { encodePoints, toBase64, POINT_BYTES } from "./encode";
 import { getRoute, listRoutes, HttpError } from "./rwgps";
+import type { Cue } from "./rwgps";
+import type { Point } from "./geo";
 
 export type { Env };
 
@@ -62,14 +64,60 @@ async function route(request: Request, env: Env): Promise<Response> {
 async function prepare(env: Env, id: number) {
   const detail = await getRoute(env, id);
   const tolerance = parseFloat(env.SIMPLIFY_TOLERANCE_M ?? "8") || 8;
+
   // Distances are recomputed after simplification rather than carried over, so
   // they always describe the geometry we actually send.
-  const points = withDistances(simplify(detail.points, tolerance));
-  return { detail, points };
+  const kept = simplifyIndices(detail.points, tolerance);
+  const points = withDistances(kept.map((i) => detail.points[i]!));
+
+  // ...which means cue distances, measured by RideWithGPS on the *original*
+  // polyline, are in a different frame. Simplification cuts corners: at the
+  // default 8 m tolerance a 99 km route comes out ~212 m short. Left
+  // unreconciled, a cue near the end counts down to zero roughly 200 m past
+  // the junction -- always late, always worse the further you have ridden,
+  // and invisible on a short test ride. So map every cue onto the frame the
+  // device actually measures progress in.
+  const cues = remapCues(detail.cues, detail.points, kept, points);
+
+  return { detail, points, cues };
+}
+
+/**
+ * The two frames sampled at the surviving points give a piecewise-linear map
+ * from original distance to simplified distance. Anchor on RideWithGPS's own
+ * track-point distances where they are usable, since that is the frame the cue
+ * distances were measured in; fall back to our own sum when they are not.
+ */
+function remapCues(
+  cues: Cue[],
+  original: Point[],
+  kept: number[],
+  simplified: Point[],
+): Cue[] {
+  if (cues.length === 0 || original.length === 0) return cues;
+
+  const anchor = usableFrame(original) ?? cumulative(original);
+  const from = kept.map((i) => anchor[i]!);
+  const to = simplified.map((p) => p.dist);
+
+  return cues.map((c) => ({ ...c, d: Math.round(remapDistance(c.d, from, to)) }));
+}
+
+/** RideWithGPS's own distances, if every point has one and they never go
+ *  backwards. Null otherwise, so the caller computes its own. */
+function usableFrame(points: Point[]): number[] | null {
+  const out: number[] = new Array(points.length);
+  for (let i = 0; i < points.length; i++) {
+    const d = points[i]!.dist;
+    if (!Number.isFinite(d)) return null;
+    if (i > 0 && d < out[i - 1]!) return null;
+    out[i] = d;
+  }
+  return out;
 }
 
 async function meta(env: Env, id: number): Promise<Response> {
-  const { detail, points } = await prepare(env, id);
+  const { detail, points, cues } = await prepare(env, id);
   const chunkPoints = parseInt(env.CHUNK_POINTS ?? "600", 10) || 600;
   const total = points.length > 0 ? points[points.length - 1]!.dist : 0;
 
@@ -81,7 +129,9 @@ async function meta(env: Env, id: number): Promise<Response> {
     chunks: Math.ceil(points.length / chunkPoints),
     pointBytes: POINT_BYTES,
     totalDistance: Math.round(total),
-    cues: detail.cues,
+    // Remapped in prepare(): these share a frame with totalDistance and with
+    // the point distances the device derives its progress from.
+    cues,
   });
 }
 
