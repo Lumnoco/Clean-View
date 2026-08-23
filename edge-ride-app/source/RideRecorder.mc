@@ -111,8 +111,7 @@ class RideRecorder {
         if (_session == null) { return; }
         if (_session.isRecording()) { _session.stop(); }
         _session.save();
-        _session = null;
-        _state = SAVED;
+        _end(SAVED);
     }
 
     //! Only ever called behind a confirmation.
@@ -120,9 +119,28 @@ class RideRecorder {
         if (_session == null) { return; }
         if (_session.isRecording()) { _session.stop(); }
         _session.discard();
+        _end(IDLE);
+    }
+
+    //! The one place a ride ends. Both save() and discard() come through here.
+    //!
+    //! This exists because it used to be two places and they drifted: discard()
+    //! cleared `_laps` and save() did not, so a second ride in the same app run
+    //! inherited the first one's lap count for its whole duration. Every field
+    //! that describes *this* ride is cleared together, so the next such field
+    //! cannot be forgotten in one branch and remembered in the other.
+    //!
+    //! `_autoPaused` matters most. Left set, it defeats the first guard in
+    //! `onTick`, and the resume branch then moves a sessionless recorder to
+    //! RECORDING on one moving sample -- `isRecording()` would answer true with
+    //! nothing being written, which is the exact lie this class exists to
+    //! avoid. Clearing it here is what keeps that guard sufficient.
+    private function _end(newState as Number) as Void {
         _session = null;
-        _state = IDLE;
+        _state = newState;
         _laps = 0;
+        _autoPaused = false;
+        _slowSamples = 0;
     }
 
     //! Auto-pause, driven once per second from the app tick.
