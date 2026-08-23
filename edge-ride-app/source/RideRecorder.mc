@@ -12,7 +12,10 @@ import Toybox.System;
 //!   - Discard is never reachable without an explicit confirmation.
 //!   - Auto-pause only pauses; it never stops or saves.
 //!   - Any state we are unsure of is reported as not-recording, because the
-//!     dangerous failure is believing you are recording when you are not.
+//!     dangerous failure is believing you are recording when you are not. An
+//!     auto-paused ride counts: its timer is stopped, so `isRecording()` says
+//!     false while `hasRide()` still says true -- nothing is being written,
+//!     and everything already written is still there to lose.
 //!   - A missing reading is not evidence of anything. Auto-pause holds its
 //!     state through a null speed rather than counting it towards a stop --
 //!     losing the GPS fix under trees is not the same as standing still.
@@ -47,8 +50,15 @@ class RideRecorder {
     public function laps() as Number { return _laps; }
     public function isAutoPaused() as Boolean { return _autoPaused; }
 
+    //! Is the FIT timer actually running?
+    //!
+    //! Auto-pause stops the session without leaving RECORDING -- the state
+    //! machine needs that, because `onTick` resumes from it -- so the flag has
+    //! to be consulted here as well. Reading `_state` alone claims we are
+    //! recording while the timer is stopped, which is the exact lie this class
+    //! is built to avoid.
     public function isRecording() as Boolean {
-        return _state == RECORDING;
+        return _state == RECORDING && !_autoPaused;
     }
 
     //! True once there is something worth saving.
