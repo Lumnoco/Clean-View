@@ -2,7 +2,7 @@
 
 Last updated 2026-08-23. Read this first when picking the project back up.
 
-**Branch: `review-fixes-pre-ride`, HEAD `70d4b57`, pushed.** Not merged to
+**Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged to
 `main`. 147 device tests and 75 proxy tests pass.
 
 ## Immediate next action
