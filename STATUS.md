@@ -272,10 +272,29 @@ freely. 37 of 60 issues closed. Open, roughly in the order that matters:
 - **KEV-79** maintainability sweep; **KEV-54** on-device settings; **KEV-55**
   every ride records as gravel; **KEV-56** map zoom
 - **KEV-46** Venu 4 watch face -- paused
-- **KEV-57** someday: publish to the store. **KEV-58 gates it and only you can
-  do it** -- it is an email to RideWithGPS asking whether a distributed app is
-  permitted at all. KEV-59 (per-user OAuth) has had its Worker half done; the
-  device consent flow needs a registered OAuth client that does not exist.
+
+### Parked (2026-08-23)
+
+**KEV-57 and all its sub-issues -- KEV-58, KEV-59, KEV-60, KEV-61 -- are parked
+indefinitely at No priority.** Publishing to the Connect IQ Store is not a goal
+for the foreseeable future. They are deferred rather than cancelled; the
+analysis in them stands if it is ever picked up.
+
+Two consequences worth having written down:
+
+- **No email to RideWithGPS is needed.** KEV-58 only ever gated the publishing
+  branch, so nothing is now waiting on it.
+- **This app is a personal tool, and where a store requirement and a
+  personal-use requirement disagree, personal use wins.** KEV-60 in particular
+  -- a layout not nailed to 246x322 -- is now the *right* call rather than a
+  debt: the strip offsets were tuned against rendered screenshots on this exact
+  panel, and generalising would throw that away to serve hardware nobody rides.
+
+KEV-59's **Worker half is built and merged** (`58e6649`) and stays: a request
+may carry its own RideWithGPS credential and falls back to the compiled-in one,
+with the route cache keyed per account. The sideloaded app is unaffected. Only
+the device-side consent flow is parked, so the door is open at no ongoing cost
+and nothing needs undoing.
 
 ### Worktrees to clean up
 
