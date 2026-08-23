@@ -2,8 +2,8 @@
 
 Last updated 2026-08-23. Read this first when picking the project back up.
 
-**Branch: `review-fixes-pre-ride`, HEAD `54b50f6`, pushed.** Not merged to
-`main`. 140 device tests and 75 proxy tests pass.
+**Branch: `review-fixes-pre-ride`, HEAD `fb2e21e`, not pushed.** Not merged to
+`main`. 147 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
@@ -94,7 +94,9 @@ clipping the clock.
 - The turn banner at a real junction -- is 500 m the right lead, is the arrow
   readable at speed, does the turn-after-next line help or clutter.
 - The climb tones; Varia radar with the real sensor; SRAM AXS with the real
-  groupset.
+  groupset. **New in KEV-49: a car closing fast should now make a fast rising
+  triple beep, and only a *fast* one -- ordinary traffic stays silent by
+  design.** Nothing has ever driven this path from a real sensor.
 - Battery over hours, since map rendering is not free.
 
 If it crashes, pull the log -- it names the exact file and line:
@@ -129,9 +131,10 @@ Everything here is a question only a moving bike answers.
 - Anything in motion: GPS quality, off-course behaviour, the banner at a real
   junction.
 - Every alert as a *sound*. The decisions are tested; whether a tone is audible
-  over wind at 40 km/h is not. **Every alert is still audible-only** -- KEV-49,
-  vibration, is Urgent and untouched, and a fast-closing car currently produces
-  no tone at all.
+  over wind at 40 km/h is not. **Every alert is audible-only and always will
+  be** -- the Edge has no vibration motor (see the constraints above). A car
+  closing fast now has its own tone (KEV-49); whether its rhythm reads as
+  different from the off-course tone at speed is a question for the road.
 - The off-course pill and the off-course banner state.
 - Every button.
 - Varia radar with a real sensor; SRAM AXS gear index with the real groupset.
@@ -163,6 +166,19 @@ Garmin SDK exposes no turn manoeuvre types at all.
   This matters when several agents are working at once, because
   `./dev.sh test app` kills and restarts the single shared simulator and they
   will fight over it.
+
+- **The Edge cannot vibrate, and the device settings lie about it.** Measured
+  on the `edge540` profile: `Attention has :vibrate` is false, and *no* Edge
+  device in the SDK exposes `VibeProfile` while every watch does. Two traps:
+  `monkeyc` compiles `Attention.vibrate(...)` for edge540 with no complaint, and
+  `DeviceSettings.vibrateOn` reads **true**. Only the runtime `has` check tells
+  the truth. Sound and the backlight are the only alert channels this hardware
+  has -- which is why the *visual* channel (KEV-80) matters so much.
+- **Custom tone patterns do work on the Edge.** `Attention.playTone({:toneProfile
+  => [...]})` plays, so urgency can be carried by rhythm and pitch. `Alerts`
+  uses three: two slow falling pulses off course, three when it worsens, a fast
+  rising triple for a vehicle closing. Distinguishable in principle; nobody has
+  heard them at 40 km/h.
 
 - **Never call `WatchUi.requestUpdate()` on a MapView.** The SDK drives
   `onUpdate()` at 1 Hz already; forcing a second repaint exhausts the tile
@@ -255,10 +271,9 @@ Tracked in Linear under **Garmin Ride App**, a personal task list -- edit it
 freely. 37 of 60 issues closed. Open, roughly in the order that matters:
 
 - **KEV-47** field test -- gates almost everything else
-- **KEV-49** alert vibration and radar tones. *Urgent.* Both reviews
-  independently called it the highest-value change in the app: every alert is
-  audible-only and fires when wind noise is worst, and `_checkRadar` currently
-  alerts on the sensor connecting and dropping but **not** on a car closing.
+- **KEV-96** no alert at a turn -- the cue sheet is silent, so a junction only
+  reaches a rider who happens to be looking down. Split out of KEV-49; wants the
+  field test first, to say whether 500 m is the right lead.
 - **KEV-95** the unexplained route-load crash
 - **KEV-39** recording lifecycle, **KEV-53** buttons -- built, never exercised
 - **KEV-73/74** gear and heart rate behind `RideState`, and the `core-api.md`
