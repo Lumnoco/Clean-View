@@ -63,6 +63,17 @@ function perf_routeBuildWithDecimation(logger as Test.Logger) as Boolean {
     return true;
 }
 
+//! Does the climb grid's size actually cost anything?
+//!
+//! This compared 400 samples against 4000 for a long time without varying
+//! anything: `ClimbProfile.initialize` never read `:maxSamples`, so both runs
+//! built the same default grid and the difference between the two numbers was
+//! scheduler noise (KEV-76). The option is honoured now. Until someone runs
+//! this and reads the two timings, the comment on `_maxSamples` in `Climbs.mc`
+//! says the conclusion is unproven, and it is.
+//!
+//! Deliberately no assertion: this one is here to produce a number, and there
+//! is no measured baseline yet to guard against.
 (:test)
 function perf_climbGridSizeDominates(logger as Test.Logger) as Boolean {
     // Isolates the climb profile from the geometry work.
