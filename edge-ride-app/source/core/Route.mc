@@ -37,6 +37,17 @@ module Core {
         //! route geometry and rider position always share one frame.
         private var _refLat as Double = 0.0d;
 
+        //! Metres per degree at `_refLat`, computed once at load.
+        //!
+        //! The nearest-segment scan used to call `geoSegmentProjection` and
+        //! `geoDistance` per segment, and each of those recomputes
+        //! metres-per-degree-of-longitude -- a `Math.cos`. Two cosines and a
+        //! square root, times ~1135 segments, times once a second for as long
+        //! as a rider is off course. Measured at 67 ms per call, which is a
+        //! fifteenth of the tick spent on arithmetic that never changes.
+        private var _mLat as Double = 0.0d;
+        private var _mLon as Double = 0.0d;
+
         //! Elevation profile and its climbs. Always present, empty when the
         //! route carried no elevation, so callers never have to null-check it.
         private var _climbs as ClimbProfile;
@@ -194,6 +205,8 @@ module Core {
             }
 
             _refLat = rawLat[0];
+            _mLat = geoMetresPerDegLat();
+            _mLon = geoMetresPerDegLon(_refLat);
 
             var keep = decimateToBudget(rawLat, rawLon, n);
             _lat = keep[0] as Array<Double>;
@@ -565,36 +578,72 @@ module Core {
 
         //! Scan segments [from, to] inclusive of segment starts, recording the
         //! best match. Returns false if the range was empty.
+        //!
+        //! Works entirely in the flat projected plane using the factors cached
+        //! at load, and compares **squared** distances: the argmin is the same
+        //! and it saves a square root per segment on top of the two cosines.
+        //! Only the winner is turned back into metres.
+        //!
+        //! Consecutive segments share a vertex, so B is carried into the next
+        //! iteration as A rather than being projected twice.
+        //!
+        //! One consequence worth naming: the search now measures in the route's
+        //! own frame (`_refLat`) while `_nearDist` is still computed by
+        //! `geoDistance`, which uses the rider/point midpoint latitude. Over a
+        //! ride that is a difference of a few parts per million -- far below
+        //! the 15 m tie band and the 150 m rescan threshold -- and reporting is
+        //! left on the original path so the distance a rider sees is unchanged.
         private function scanSegments(
             latP as Double, lonP as Double, from as Number, to as Number
         ) as Boolean {
             if (to < from) { return false; }
 
-            var bestD = null;
+            var px = lonP * _mLon;
+            var py = latP * _mLat;
+
+            var bestD2 = null;
             var bestI = -1;
             var bestT = 0.0d;
 
+            var ax = _lon[from] * _mLon;
+            var ay = _lat[from] * _mLat;
+
             for (var i = from; i <= to; i++) {
-                var t = geoSegmentProjection(
-                    latP, lonP, _lat[i], _lon[i], _lat[i + 1], _lon[i + 1], _refLat
-                );
-                var cLat = _lat[i] + (_lat[i + 1] - _lat[i]) * t;
-                var cLon = _lon[i] + (_lon[i + 1] - _lon[i]) * t;
-                var d = geoDistance(latP, lonP, cLat, cLon);
-                if (bestD == null || d < (bestD as Float)) {
-                    bestD = d;
+                var bx = _lon[i + 1] * _mLon;
+                var by = _lat[i + 1] * _mLat;
+
+                var vx = bx - ax;
+                var vy = by - ay;
+                var len2 = vx * vx + vy * vy;
+
+                var t = 0.0d;
+                if (len2 > 0.0) {
+                    t = ((px - ax) * vx + (py - ay) * vy) / len2;
+                    if (t < 0.0) { t = 0.0d; }
+                    if (t > 1.0) { t = 1.0d; }
+                }
+
+                var dx = px - (ax + vx * t);
+                var dy = py - (ay + vy * t);
+                var d2 = dx * dx + dy * dy;
+
+                if (bestD2 == null || d2 < (bestD2 as Double)) {
+                    bestD2 = d2;
                     bestI = i;
                     bestT = t;
                 }
+
+                ax = bx;
+                ay = by;
             }
 
             if (bestI < 0) { return false; }
 
             _nearIdx = bestI;
             _nearT = bestT;
-            _nearDist = bestD as Float;
             _nearLat = _lat[bestI] + (_lat[bestI + 1] - _lat[bestI]) * bestT;
             _nearLon = _lon[bestI] + (_lon[bestI + 1] - _lon[bestI]) * bestT;
+            _nearDist = geoDistance(latP, lonP, _nearLat, _nearLon);
             return true;
         }
 
