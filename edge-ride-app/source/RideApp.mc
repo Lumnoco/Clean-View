@@ -16,19 +16,38 @@ class RideApp extends Application.AppBase {
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
     private var _pendingRouteList as Boolean = false;
+    private var _demo as Boolean = false;
 
     public function initialize() {
         AppBase.initialize();
     }
 
     public function getInitialView() as [Views] or [Views, InputDelegates] {
-        _state = new Core.RideState(true);
-        _recorder = new RideRecorder(_prop("autoPause", true));
-        _alerts = new Alerts(_prop("alertGearLimit", true), _prop("alertRadarState", true));
-        _view = new RideView(_state, _recorder);
+        // One switch for every piece of fake data in the app. Off by default;
+        // see DemoRide for why that matters.
+        _demo = DemoRide.enabled();
 
-        _view.setFakeRadar(Core.THREAT_APPROACHING);
-        _view.setFakeGear(5);
+        var climbWarnAt = _propNum("climbWarnAt", 805);
+
+        _state = new Core.RideState(_demo);
+        _recorder = new RideRecorder(_prop("autoPause", true));
+        _alerts = new Alerts({
+            :gear        => _prop("alertGearLimit", true),
+            :radar       => _prop("alertRadarState", true),
+            :offCourse   => _prop("alertOffCourse", true),
+            :climb       => _prop("alertClimb", true),
+            // Deliberately the same distance the climb strip warns at, so the
+            // tone and the screen never disagree.
+            :climbWarnAt => climbWarnAt
+        });
+        _view = new RideView(_state, _recorder);
+        _view.setDemo(_demo);
+
+        if (_demo) {
+            _view.setFakeRadar(Core.THREAT_APPROACHING);
+            _view.setFakeGear(5);
+            _view.setFakeHeartRate(148);
+        }
 
         // App settings win when present; otherwise fall back to the compiled-in
         // values, since a sideloaded app's settings do not reliably reach
@@ -43,16 +62,18 @@ class RideApp extends Application.AppBase {
             // fully started, which takes the app down with a Connect IQ error.
             _pendingRouteList = true;
             _view.setStatus("LOADING ROUTES");
-        } else {
-            // No proxy configured — fall back to the built-in demo so the app
-            // is still explorable, and say so rather than looking broken.
+        } else if (_demo) {
+            // No proxy, but the demo is armed: walk the built-in route so the
+            // map and the window paging can be exercised without riding.
             _state.loadRoute(DemoRide.coords(), null);
             _rider = new DemoRide.Rider(7.5);
             _view.setFakeSpeed(_rider.speed());
-            _view.setStatus("DEMO");
+        } else {
+            // No proxy and no demo. Say so plainly: the app is still useful as
+            // a recorder, and inventing a route to look busy would be worse.
+            _view.setStatus("NO ROUTE PROXY");
         }
-        _view.setClimbWarnAt(_propNum("climbWarnAt", 805));
-        _view.setFakeHeartRate(148);
+        _view.setClimbWarnAt(climbWarnAt);
 
         _tick = new Timer.Timer();
         _tick.start(method(:onTick), 1000, true);
@@ -73,6 +94,10 @@ class RideApp extends Application.AppBase {
         // nothing else afterwards: the build is the heaviest work the app does.
         if (_loader != null && (_loader as RouteLoader).hasPending()) {
             (_loader as RouteLoader).applyPending();
+            // The route just changed underneath every alert. Without this the
+            // old route's off-course state would ring as you "return" to a
+            // route you were never off.
+            if (_alerts != null) { (_alerts as Alerts).reset(); }
             return;
         }
 
@@ -135,6 +160,12 @@ class RideApp extends Application.AppBase {
         var v = Application.Properties.getValue(key);
         if (v instanceof Lang.String && (v as String).length() > 0) { return v as String; }
         return fallback;
+    }
+
+    //! The device's own unit setting can change mid-ride. Nothing is cached
+    //! from it beyond Units' own lookup, so the screen just follows.
+    public function onSettingsChanged() as Void {
+        Units.refresh();
     }
 
     public function onStop(state as Dictionary?) as Void {

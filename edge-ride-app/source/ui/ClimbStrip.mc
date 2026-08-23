@@ -1,6 +1,5 @@
 import Toybox.Graphics;
 import Toybox.Lang;
-import Toybox.System;
 
 //! The climb panel: a 44px band overlaying the bottom of the map.
 //!
@@ -65,9 +64,9 @@ module ClimbStrip {
 
         dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
         dc.drawText(6, top + 2, Graphics.FONT_XTINY,
-                    "CLIMB " + _distance(away), Graphics.TEXT_JUSTIFY_LEFT);
+                    "CLIMB " + Units.near(away as Float), Graphics.TEXT_JUSTIFY_LEFT);
         dc.drawText(w - 6, top + 2, Graphics.FONT_XTINY,
-                    next.avgGrade.format("%.1f") + "%  " + next.ascent.format("%d") + " m",
+                    next.avgGrade.format("%.1f") + "%  " + Units.elevation(next.ascent),
                     Graphics.TEXT_JUSTIFY_RIGHT);
     }
 
@@ -91,26 +90,14 @@ module ClimbStrip {
 
         dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
 
-        var left = (toGo == null) ? "--" : _distance(toGo);
+        var left = (toGo == null) ? "--" : Units.near(toGo as Float);
         dc.drawText(6, top + 1, Graphics.FONT_XTINY, left, Graphics.TEXT_JUSTIFY_LEFT);
 
         var mid = (grade == null) ? "--" : grade.format("%.1f") + "%";
         dc.drawText(w / 2, top + 1, Graphics.FONT_XTINY, mid, Graphics.TEXT_JUSTIFY_CENTER);
 
-        var right = (ascent == null) ? "--" : ascent.format("%d") + " m";
+        var right = (ascent == null) ? "--" : Units.elevation(ascent as Float);
         dc.drawText(w - 6, top + 1, Graphics.FONT_XTINY, right, Graphics.TEXT_JUSTIFY_RIGHT);
-    }
-
-    //! Follows the device's unit setting, since a rider who thinks in miles
-    //! should be warned in miles.
-    function _distance(m as Float) as String {
-        if (System.getDeviceSettings().distanceUnits == System.UNIT_METRIC) {
-            if (m >= 1000.0) { return (m / 1000.0).format("%.1f") + " km"; }
-            return m.format("%d") + " m";
-        }
-        var miles = m / 1609.344;
-        if (miles >= 0.1) { return miles.format("%.1f") + " mi"; }
-        return (m * 3.28084).format("%d") + " ft";
     }
 
     //! The whole climb, not just what is left: you get progress and what is

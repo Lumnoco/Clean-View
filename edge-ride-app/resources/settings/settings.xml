@@ -23,4 +23,13 @@
     <setting propertyKey="@Properties.alertRadarState" title="@Strings.sAlertRadar">
         <settingConfig type="boolean"/>
     </setting>
+    <setting propertyKey="@Properties.alertOffCourse" title="@Strings.sAlertOffCourse">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.alertClimb" title="@Strings.sAlertClimb">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.demoMode" title="@Strings.sDemoMode">
+        <settingConfig type="boolean"/>
+    </setting>
 </settings>

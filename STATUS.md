@@ -12,9 +12,14 @@ The recording lifecycle has never recorded a real ride.
 
 Then watch for, in rough order of how likely they are to disappoint:
 
-- GPS quality against the route line, and whether off-course fires sensibly
+- GPS quality against the route line, and whether off-course fires sensibly.
+  Deliberately ride off the route to hear it: TONE_ALARM, then again each time
+  the error doubles, then TONE_START when you are back. The pill on the map
+  says how far off and which way the route lies.
 - The turn banner at an actual junction — is 500 m the right lead, is the arrow
   readable at speed
+- Whether the climb tones land where you would want them: one before the climb
+  at the "warn before a climb" distance, one at the summit
 - Varia radar with the real sensor; SRAM AXS gear index with the real groupset
 - Battery drain over hours, since map rendering is not free
 - Whether the climb strip's segmentation matches what the road actually does
@@ -35,10 +40,18 @@ Verified on the physical Edge 540 unless noted.
   and rendered, with the cue sheet driving the turn banner. This exercises the
   entire pipeline and was the last bench milestone.
 - Route polyline, metric strip, climb strip, radar ribbon, recording state.
+- **Alerts for off-course, climbs, gear limits and radar** (KEV-44), each
+  individually switchable. Verified by unit test, never heard on a road.
+- **Units follow the device**: distance and speed from `distanceUnits`,
+  elevation from `elevationUnits`, falling back to statute if a device will not
+  say. See `edge-ride-app/source/ui/Units.mc`.
+- **One demo flag.** `DemoRide.enabled()` arms every piece of fake data in the
+  app and nothing else does; it is off by default, and while it is on the ride
+  screen carries a DEMO pill.
 - **Route ingestion end to end**: Cloudflare Worker → RideWithGPS → simplified,
   turn-mapped, base64 chunks → device decode. Verified against a live account;
   a decoded chunk checks out as correct coordinates.
-- 83 device tests, 23 proxy tests, all passing.
+- 102 device tests, 23 proxy tests, all passing.
 
 ## What is built but unproven
 
@@ -46,6 +59,10 @@ Everything remaining is a question only a moving bike answers.
 
 - Anything in motion: GPS quality, off-course behaviour, the turn banner at a
   real junction.
+- Every alert as a *sound*. The decisions are tested; which tone comes out, and
+  whether it is audible over wind at 40 km/h, is not.
+- The pill stack's layout on a real screen: the off-course and DEMO pills have
+  never been seen, only compiled.
 - Varia radar with a real sensor; SRAM AXS gear index with the real groupset.
 - FIT save → Garmin Connect → Strava.
 - Battery drain over a multi-hour ride.
@@ -121,16 +138,16 @@ while UI work proceeded in parallel. That boundary has held.
 Tracked in Linear under **Garmin Ride App**. 15 of 19 issues closed. Remaining:
 
 - **KEV-47** field test on the physical device (partly done)
-- **KEV-44** off-course and climb alerts (gear and radar tones are done)
+- **KEV-44** off-course and climb alerts — built and unit tested, never heard
 - **KEV-46** Venu 4 watch face — paused, see `venu-watchface/README.md`
 - **KEV-39** recording lifecycle — built, never exercised on a real ride
 
 ## Known rough edges
 
-- Demo scaffolding is extensive: fake radar, gear, heart rate, speed, a
-  synthetic rider, and core's own demo stand-ins. It is what let the UI be built
-  without a backend, but **almost nothing on screen is real data until a route
-  loads**. Worth collapsing behind one explicit flag before it misleads someone.
+- With the demo off and no proxy configured, the ride screen is mostly dashes
+  until a route loads. That is the intended reading now — a dash is honest —
+  but it does mean a first run against a broken proxy looks empty rather than
+  broken. The status pill is the only thing that says which.
 - The Venu 4 face's current layout has never been seen, and its ambient mode has
   never been viewed at all.
 - No settings UI on device. If a second rider wants a different layout, the

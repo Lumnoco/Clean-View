@@ -1,15 +1,39 @@
+import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Math;
 
-//! Development scaffolding: a fixed route and a rider that walks it.
+//! Development scaffolding, and the single switch that arms all of it.
 //!
 //! The simulator provides no position feed, and Route builds its render window
 //! only once locate() has had a fix -- so without this the map would never show
 //! a polyline. Feeding synthetic positions also lets us watch the window page
 //! and the map track, which a static route would not exercise.
 //!
-//! Delete once real routes arrive from the RideWithGPS pipeline.
+//! ==========================================================================
+//!  Everything fake in this app hangs off `enabled()`: the synthetic rider and
+//!  route here, the stand-in radar, gear, heart rate and speed in RideView, and
+//!  core's own demo values via `new Core.RideState(demo)`.
+//!
+//!  It is off by default and it must stay that way. Almost nothing on screen is
+//!  real until a route loads, and a plausible number that is not measured is
+//!  worse than a dash -- on a real ride you would act on it. When it is on, the
+//!  ride screen says DEMO for as long as it is on.
+//! ==========================================================================
 module DemoRide {
+
+    //! Compiled-in switch, for sideloaded builds: a sideloaded app's settings
+    //! do not reliably reach Garmin Connect Mobile, so on the physical device
+    //! this is the only one of the two that works. Leave it false on main.
+    const ENABLED = false;
+
+    //! Either switch arms the demo, and neither can silently disarm it: the
+    //! property is how the simulator turns it on without editing source, and
+    //! the constant is how a sideloaded build does.
+    function enabled() as Boolean {
+        if (ENABLED) { return true; }
+        var v = Application.Properties.getValue("demoMode");
+        return (v instanceof Lang.Boolean) && (v as Boolean);
+    }
 
     //! Flat [lat, lon, ...] in degrees, inside the simulator's seeded map area.
     function coords() as Array<Numeric> {

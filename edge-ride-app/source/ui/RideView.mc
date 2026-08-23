@@ -20,8 +20,10 @@ class RideView extends WatchUi.MapTrackView {
     private var _status as String or Null = null;
     private var _polyVersion as Number = -1;
 
-    //! Temporary: lets the radar ribbon be seen before the core radar model
-    //! lands. Remove once Core.radarTargets() is real.
+    //! Demo stand-ins. Set only when DemoRide.enabled(), and every read of them
+    //! is additionally gated on _demo: a made-up number must not be able to
+    //! reach the screen unmarked by any route through this class.
+    private var _demo as Boolean = false;
     private var _fakeRadar as Number = -1;
     private var _fakeGear as Number = -1;
     private var _fakeSpeed as Float or Null = null;
@@ -41,6 +43,11 @@ class RideView extends WatchUi.MapTrackView {
         var bottomRight = new Position.Location({:latitude => 38.85391, :longitude => -94.7963, :format => :degrees});
         MapView.setMapVisibleArea(topLeft, bottomRight);
         MapView.setScreenVisibleArea(0, Theme.MAP_TOP, 246, Theme.MAP_BOTTOM);
+    }
+
+    //! Arms the stand-ins and, more importantly, marks the screen. See DemoRide.
+    public function setDemo(demo as Boolean) as Void {
+        _demo = demo;
     }
 
     public function setFakeRadar(level as Number) as Void {
@@ -103,7 +110,7 @@ class RideView extends WatchUi.MapTrackView {
 
         _drawRadarRibbon(dc, w);
         _drawBanner(dc, w);
-        _drawRecordingState(dc);
+        _drawPills(dc);
         ClimbStrip.draw(dc, w, Theme.MAP_BOTTOM, _state, _climbWarnAt);
         _drawStrip(dc, w, h);
     }
@@ -130,48 +137,89 @@ class RideView extends WatchUi.MapTrackView {
     private function _worstThreat() as Number {
         var worst = _state.radarWorst();
         if (worst != null) { return worst; }
-        // No radar reporting. Fall back to the preview value if one is set,
+        // No radar reporting. Fall back to the demo value if one is armed,
         // otherwise -1, which the ribbon paints grey rather than green.
-        return (_fakeRadar >= 0) ? _fakeRadar : -1;
+        return (_demo && _fakeRadar >= 0) ? _fakeRadar : -1;
     }
 
-    //! Recording state, shown only when we are NOT recording.
+    //! The pill stack, top-left of the map: the things that are wrong, or not
+    //! what they appear, in the order you would want to hear them.
     //!
     //! Dark cockpit, and the stakes are asymmetric: believing you are recording
     //! when you are not costs you the ride, while the reverse costs nothing. So
     //! silence means recording, and anything else is loud.
-    private function _drawRecordingState(dc as Dc) as Void {
+    private function _drawPills(dc as Dc) as Void {
+        var row = 0;
+
         // A status message outranks the recording state: it is transient, and
-        // it is what the rider is waiting on.
+        // it is what the rider is waiting on. They share a row because they are
+        // never both worth the space.
         if (_status != null) {
-            _pill(dc, _status as String, Theme.ACCENT);
-            return;
+            _pill(dc, _status as String, Theme.ACCENT, row);
+            row += 1;
+        } else if (!_recorder.isRecording()) {
+            var text = "NOT RECORDING";
+            var color = Theme.DANGER;
+
+            if (_recorder.isAutoPaused()) {
+                text = "AUTO PAUSE";
+                color = Theme.WARN;
+            } else if (_recorder.state() == RideRecorder.PAUSED) {
+                text = "PAUSED";
+                color = Theme.WARN;
+            } else if (_recorder.state() == RideRecorder.SAVED) {
+                text = "SAVED";
+                color = Theme.CLEAR;
+            }
+
+            _pill(dc, text, color, row);
+            row += 1;
         }
-        if (_recorder.isRecording()) { return; }
 
-        var text = "NOT RECORDING";
-        var color = Theme.DANGER;
-
-        if (_recorder.isAutoPaused()) {
-            text = "AUTO PAUSE";
-            color = Theme.WARN;
-        } else if (_recorder.state() == RideRecorder.PAUSED) {
-            text = "PAUSED";
-            color = Theme.WARN;
-        } else if (_recorder.state() == RideRecorder.SAVED) {
-            text = "SAVED";
-            color = Theme.CLEAR;
+        if (_state.isOffCourse()) {
+            _pill(dc, _offCourseText(), Theme.DANGER, row);
+            row += 1;
         }
 
-        _pill(dc, text, color);
+        // Never let made-up numbers go unlabelled. This is the only thing on
+        // screen that is louder than it looks important, and deliberately: the
+        // rest of the screen is lying while it is up.
+        if (_demo) {
+            _pill(dc, "DEMO", Theme.WARN, row);
+        }
     }
 
-    private function _pill(dc as Dc, text as String, color as Graphics.ColorType) as Void {
+    //! How far off, and which way the route lies.
+    //!
+    //! The bearing is absolute rather than relative to your heading, because
+    //! core reports it that way and the UI must not compute ride state. A
+    //! compass point is also the more robust of the two on a bike: it stays
+    //! true while you turn around looking for the junction you missed.
+    private function _offCourseText() as String {
+        var d = _state.offCourseDistance();
+        var b = _state.bearingToRoute();
+        var text = "OFF COURSE";
+        if (d != null) { text += " " + Units.near(d as Float); }
+        if (b != null) { text += " " + _compass(b as Float); }
+        return text;
+    }
+
+    private function _compass(bearing as Float) as String {
+        var points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+        var b = bearing;
+        while (b < 0.0) { b += 360.0; }
+        while (b >= 360.0) { b -= 360.0; }
+        var i = ((b + 22.5) / 45.0).toNumber() % 8;
+        return points[i];
+    }
+
+    private function _pill(dc as Dc, text as String, color as Graphics.ColorType,
+                           row as Number) as Void {
         var pad = 5;
         var tw = dc.getTextDimensions(text, Graphics.FONT_XTINY)[0];
         var th = dc.getFontHeight(Graphics.FONT_XTINY);
         var x = 6;
-        var y = Theme.MAP_TOP + 6;
+        var y = Theme.MAP_TOP + 6 + (row * (th + 7));
 
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(x, y, tw + (pad * 2), th + 4);
@@ -191,13 +239,14 @@ class RideView extends WatchUi.MapTrackView {
 
         TurnArrow.draw(dc, 6, top + 8, 36, _state.nextTurnType(), Theme.PAPER);
 
-        var text = dist.format("%d");
+        var text = Units.nearValue(dist as Float);
         var numY = top + ((Theme.BANNER_H - 42) / 2);
         dc.setColor(Theme.PAPER, Graphics.COLOR_TRANSPARENT);
         dc.drawText(50, numY, Graphics.FONT_NUMBER_MEDIUM, text, Graphics.TEXT_JUSTIFY_LEFT);
 
         var numW = dc.getTextDimensions(text, Graphics.FONT_NUMBER_MEDIUM)[0];
-        dc.drawText(50 + numW + 3, numY + 22, Graphics.FONT_SMALL, "m", Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(50 + numW + 3, numY + 22, Graphics.FONT_SMALL, Units.nearUnit(dist as Float),
+                    Graphics.TEXT_JUSTIFY_LEFT);
 
         var name = _state.nextTurnName();
         if (name != null) {
@@ -232,7 +281,7 @@ class RideView extends WatchUi.MapTrackView {
         var rowA = top + 4;
         _cellL(dc, 6, rowA, _distanceLabel(info), _distanceValue(info), Graphics.FONT_NUMBER_MEDIUM);
         _cellC(dc, mid, rowA, "HEART", _hr(info), Graphics.FONT_NUMBER_MILD);
-        _cellR(dc, right, rowA, "SPEED", _speed(info), Graphics.FONT_NUMBER_MEDIUM);
+        _cellR(dc, right, rowA, Units.speedLabel(), _speed(info), Graphics.FONT_NUMBER_MEDIUM);
 
         var rowB = top + 60;
         _cellL(dc, 6, rowB, "ARRIVE", _eta(), Graphics.FONT_MEDIUM);
@@ -267,15 +316,16 @@ class RideView extends WatchUi.MapTrackView {
     //! With a course loaded: remaining, with the total alongside for context.
     //! Without one: simply how far you have ridden.
     private function _distanceLabel(info as Activity.Info or Null) as String {
-        if (_state.distanceRemaining() == null) { return "DISTANCE"; }
+        var unit = Units.longLabel();
+        if (_state.distanceRemaining() == null) { return "DISTANCE " + unit; }
         var total = _state.routeTotalDistance();
-        if (total == null) { return "REMAINING"; }
-        return "REMAINING / " + (total / 1000.0).format("%.1f");
+        if (total == null) { return "REMAINING " + unit; }
+        return "REMAINING / " + Units.long(total as Float) + " " + unit;
     }
 
     private function _distanceValue(info as Activity.Info or Null) as String {
         var remaining = _state.distanceRemaining();
-        if (remaining != null) { return (remaining / 1000.0).format("%.1f"); }
+        if (remaining != null) { return Units.long(remaining as Float); }
         return _ridden(info);
     }
 
@@ -287,7 +337,7 @@ class RideView extends WatchUi.MapTrackView {
     private function _ridden(info as Activity.Info or Null) as String {
         var m = _riddenMetres(info);
         if (m == null) { return "--"; }
-        return (m / 1000.0).format("%.1f");
+        return Units.long(m as Float);
     }
 
     //! Always 24-hour, regardless of the device setting.
@@ -300,16 +350,16 @@ class RideView extends WatchUi.MapTrackView {
     //    belongs in core.
 
     private function _speed(info as Activity.Info or Null) as String {
-        if (_fakeSpeed != null) { return (_fakeSpeed * 3.6).format("%.1f"); }
+        if (_demo && _fakeSpeed != null) { return Units.speed(_fakeSpeed as Float); }
         if (info == null || !(info has :currentSpeed) || info.currentSpeed == null) { return "--"; }
-        return (info.currentSpeed * 3.6).format("%.1f");
+        return Units.speed(info.currentSpeed as Float);
     }
 
     private function _hr(info as Activity.Info or Null) as String {
         if (info != null && (info has :currentHeartRate) && info.currentHeartRate != null) {
             return info.currentHeartRate.toString();
         }
-        return (_fakeHr >= 0) ? _fakeHr.toString() : "--";
+        return (_demo && _fakeHr >= 0) ? _fakeHr.toString() : "--";
     }
 
     //! Gear as a plain position number, 1-based. On a 1x drivetrain the cog
@@ -319,7 +369,7 @@ class RideView extends WatchUi.MapTrackView {
         if (info != null && (info has :rearDerailleurIndex)) {
             index = info.rearDerailleurIndex;
         }
-        if (_fakeGear >= 0) { index = _fakeGear; }
+        if (_demo && _fakeGear >= 0) { index = _fakeGear; }
         if (index == null) { return "--"; }
         return (index + 1).toString();
     }
