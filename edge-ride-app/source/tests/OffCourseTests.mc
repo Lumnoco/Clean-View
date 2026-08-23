@@ -168,3 +168,34 @@ function offCourse_lostFixReportsNotOffWithNoDistance(logger as Test.Logger) as 
     Test.assertMessage(s.offCourseDistance() == null, "and reports no distance");
     return true;
 }
+
+//! A lost fix must stop the turn banner, not freeze it.
+//!
+//! `Route._hasFix` was only ever cleared by `reset()`, so `distanceTravelled()`
+//! kept returning the last projection and the cue sheet kept reporting a
+//! distance to a turn the rider might already have ridden through. The screen
+//! was honest everywhere except the one panel a rider acts on.
+(:test)
+function route_lostFixStopsTheTurnBanner(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(false);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+    s.loadCues([
+        { "d" => 1200.0, "t" => Core.TURN_RIGHT, "n" => "Rocky Ridge Rd" }
+    ] as Array);
+
+    s.updateFrom(fixtureLatAt(50), FIX_LON0, 8.0);
+    var before = s.nextTurnDistance();
+    logger.debug("with a fix, next turn = " + before);
+    Test.assertMessage(before != null, "a located rider has a turn distance");
+
+    s.updateFrom(null, null, 8.0);
+    logger.debug("after the fix drops, next turn = " + s.nextTurnDistance());
+    Test.assertMessage(s.nextTurnDistance() == null,
+        "a lost fix must clear the turn distance, not hold the last one");
+    Test.assertMessage(s.distanceRemaining() == null, "and distance remaining stays null");
+
+    // And it comes back when the fix does.
+    s.updateFrom(fixtureLatAt(50), FIX_LON0, 8.0);
+    Test.assertMessage(s.nextTurnDistance() != null, "recovers when the fix returns");
+    return true;
+}

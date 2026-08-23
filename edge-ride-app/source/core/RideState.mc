@@ -225,6 +225,12 @@ module Core {
                 _bearingToRoute = _route.bearingToRoute(lat as Double, lon as Double);
                 updateClimbs(_route.distanceTravelled());
             } else {
+                // No position this tick. Drop the fix, so distanceTravelled()
+                // stops handing out the last projection: the turn banner used
+                // to freeze at "220 m -- Rocky Ridge Rd" and stay there
+                // through the junction and beyond. Tree cover and bridges are
+                // exactly where fixes drop, and exactly where junctions are.
+                _route.clearFix();
                 _distanceRemaining = null;
                 _offCourseDistance = null;
                 _bearingToRoute = null;

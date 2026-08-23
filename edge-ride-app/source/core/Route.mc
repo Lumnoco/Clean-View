@@ -602,6 +602,18 @@ module Core {
             return _hasFix;
         }
 
+        //! Forget where the rider was.
+        //!
+        //! `_hasFix` was previously only cleared by `reset()`, so a lost fix
+        //! left `distanceTravelled()` returning the last projection forever.
+        //! Distance remaining correctly went null and the off-course pill
+        //! correctly disappeared, but anything reading travelled distance --
+        //! the cue sheet, and therefore the turn banner -- kept being handed a
+        //! stale value and had no way to tell.
+        public function clearFix() as Void {
+            _hasFix = false;
+        }
+
         //! Metres from the rider to the nearest point on the route.
         public function distanceToRoute() as Float or Null {
             return _nearDist;
