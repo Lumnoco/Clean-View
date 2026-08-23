@@ -2,6 +2,7 @@ import Toybox.Activity;
 import Toybox.UserProfile;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.Position;
 import Toybox.System;
 import Toybox.Time;
@@ -234,9 +235,10 @@ class RideView extends WatchUi.MapTrackView {
             _pill(dc, text, color, 0);
         }
 
-        if (_state.isOffCourse()) {
-            _pill(dc, _offCourseText(), Theme.DANGER, 1);
-        }
+        // Row 1 was the off-course pill. It has the direction band now -- see
+        // _drawOffCourseBand -- and saying it twice would only cost map. The
+        // row stays reserved rather than being reclaimed: DEMO does not move
+        // up to fill it, for the same reason the pills stopped packing.
 
         // Never let made-up numbers go unlabelled. This is the only thing on
         // screen that is louder than it looks important, and deliberately: the
@@ -244,21 +246,6 @@ class RideView extends WatchUi.MapTrackView {
         if (_demo) {
             _pill(dc, "DEMO", Theme.WARN, 2);
         }
-    }
-
-    //! How far off, and which way the route lies.
-    //!
-    //! The bearing is absolute rather than relative to your heading, because
-    //! core reports it that way and the UI must not compute ride state. A
-    //! compass point is also the more robust of the two on a bike: it stays
-    //! true while you turn around looking for the junction you missed.
-    private function _offCourseText() as String {
-        var d = _state.offCourseDistance();
-        var b = _state.bearingToRoute();
-        var text = "OFF COURSE";
-        if (d != null) { text += " " + Units.near(d as Float); }
-        if (b != null) { text += " " + _compass(b as Float); }
-        return text;
     }
 
     private function _compass(bearing as Float) as String {
@@ -301,8 +288,18 @@ class RideView extends WatchUi.MapTrackView {
     //! No route means no turns for the whole session, so the band is not drawn
     //! at all. Loading a route mid-ride brings it back -- a page may
     //! re-configure on an explicit rider action, never on ambient data.
+    //!
+    //! Off course pre-empts all of it. The band grades emphasis by how close
+    //! the next turn is, but that grading only means anything while you are on
+    //! the route: off the route the next cue is not yours to follow, so there
+    //! is no quiet off-course state and no far-out one. It is an alert, and
+    //! rule 6 says an alert announces itself.
     private function _drawBanner(dc as Dc, w as Number) as Void {
         if (!_state.hasRoute()) { return; }
+        if (_state.isOffCourse()) {
+            _drawOffCourseBand(dc, w);
+            return;
+        }
 
         var dist = _state.nextTurnDistance();
         var near = (dist != null) && ((dist as Float) <= BANNER_LEAD_M);
@@ -374,6 +371,98 @@ class RideView extends WatchUi.MapTrackView {
 
         dc.drawText(w - 6 - tw - 22, top + 42, Theme.F_LABEL, "THEN",
                     Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! Off course, at the size the alert deserves.
+    //!
+    //! This was a corner pill drawn wholly in F_LABEL -- the smallest type in
+    //! the codebase, over a busy map, for the alert `Alerts.mc` calls the most
+    //! important in the app. KEV-49 then measured that this hardware has no
+    //! vibration motor, so sound and the screen are the only two channels and
+    //! the audible one is unproven under wind. There is no rerouting on this
+    //! platform either: noticing is the entire mechanism that stops you riding
+    //! the wrong way, and it does not survive being said in the label tier.
+    //!
+    //! So it takes the whole band, inverted red -- distinct from the turn
+    //! band's inverted black, which is routine. Rule 5 still holds: on a
+    //! sunlit MIP panel the full-bleed inversion and the type sizes are what
+    //! carry it, and the colour only says which kind of band this is.
+    //!
+    //! The distance keeps the turn distance's exact anchor and tier, so the
+    //! digits do not move as you go off course -- only their meaning changes.
+    //! The word takes the street-name and THEN space, which is free here,
+    //! stacked onto two lines: a taller, heavier block than one line, and far
+    //! narrower, so it cannot reach the number.
+    //!
+    //! Direction is said twice on purpose. The dart is the pre-attentive read
+    //! but is only true while the map is north-up; the compass point stays
+    //! true while you turn round looking for the junction you missed, and
+    //! survives a rider who never worked out which way the map faces. The
+    //! bearing is absolute because core reports it that way -- the UI does not
+    //! compute ride state.
+    private function _drawOffCourseBand(dc as Dc, w as Number) as Void {
+        var top = Theme.RADAR_H;
+
+        dc.setColor(Theme.DANGER, Theme.DANGER);
+        dc.fillRectangle(0, top, w, Theme.BANNER_H);
+
+        dc.setColor(Theme.PAPER, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w - 6, top + 16, Theme.F_REF, "OFF",
+                    Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(w - 6, top + 38, Theme.F_REF, "COURSE",
+                    Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // Same x, same centre, same tier as the turn band's distance.
+        var d = _state.offCourseDistance();
+        var text = (d == null) ? "--" : Units.nearValue(d as Float);
+        dc.drawText(44, top + 34, Theme.F_MON, text,
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var used = 44 + dc.getTextWidthInPixels(text, Theme.F_MON) + 4;
+
+        if (d != null) {
+            var unit = Units.nearUnit(d as Float);
+            dc.drawText(used, top + 38, Theme.F_REF, unit,
+                        Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            used += dc.getTextWidthInPixels(unit, Theme.F_REF) + 8;
+        }
+
+        // Nothing at all rather than a confident wrong direction. KEV-65 clears
+        // the off-course state when the fix drops; this is the same instinct one
+        // layer out.
+        var b = _state.bearingToRoute();
+        if (b == null) { return; }
+
+        dc.drawText(used, top + 38, Theme.F_REF, _compass(b as Float),
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // The dart sits in the turn arrow's column and is drawn larger than it,
+        // because here there is no label above it to share the space with.
+        _bearingArm(dc, 20, top + 26, 40, b as Float);
+    }
+
+    //! A dart pointing along an absolute compass bearing, north up, centred on
+    //! (cx, cy). Rotated by hand because there is no transform to hand:
+    //! fillPolygon takes points, so the points are what we rotate.
+    private function _bearingArm(dc as Dc, cx as Number, cy as Number, size as Number,
+                                 bearing as Float) as Void {
+        var rad = bearing.toDouble() * Math.PI / 180.0;
+        var s = Math.sin(rad);
+        var c = Math.cos(rad);
+        var h = size / 2.0;
+
+        // Tip, right barb, tail notch, left barb, in a north-up frame whose y
+        // grows downward as the screen's does.
+        var pts = [[0.0, -h], [h * 0.66, h * 0.72], [0.0, h * 0.30], [-h * 0.66, h * 0.72]];
+        var out = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        for (var i = 0; i < 4; i += 1) {
+            var px = pts[i][0];
+            var py = pts[i][1];
+            out[i] = [(cx + (c * px) - (s * py)).toNumber(),
+                      (cy + (s * px) + (c * py)).toNumber()];
+        }
+
+        dc.setColor(Theme.PAPER, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(out);
     }
 
     //! Trim to fit, with an ellipsis. Measured rather than assumed: character
