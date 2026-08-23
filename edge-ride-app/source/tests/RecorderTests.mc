@@ -114,6 +114,87 @@ function recorder_discardLeavesNothingBehind(logger as Test.Logger) as Boolean {
     return true;
 }
 
+// -- KEV-97: a saved ride leaves nothing behind for the next one -------------
+
+(:test)
+function recorder_saveClearsTheLapCount(logger as Test.Logger) as Boolean {
+    // save() used to reset everything discard() reset except `_laps`, so the
+    // second ride of an app run opened already showing the first one's laps --
+    // wrong on the display for the whole ride, and wrong from the first second.
+    var r = _rec(true);
+    r.start();
+    r.addLap();
+    r.addLap();
+    Test.assertEqualMessage(r.laps(), 2, "two laps in the first ride");
+
+    r.save();
+    Test.assertEqualMessage(r.laps(), 0, "the saved ride took its laps with it");
+
+    r.start();
+    Test.assertEqualMessage(r.laps(), 0, "the next ride starts from zero");
+    r.discard();
+    return true;
+}
+
+(:test)
+function recorder_saveClearsAutoPause(logger as Test.Logger) as Boolean {
+    // Saving at a cafe stop is the ordinary way to end a ride, so the recorder
+    // is auto-paused at exactly the moment save() is pressed. With the flag
+    // left set, the first guard in onTick no longer holds -- the resume branch
+    // fires on one moving sample and puts a recorder with no session into
+    // RECORDING, so isRecording() claims true while nothing is being written.
+    var r = _rec(true);
+    r.start();
+    _ticks(r, _STOPPED, _PAUSE_SAMPLES);
+    Test.assertEqualMessage(r.isAutoPaused(), true, "auto-paused when save is pressed");
+
+    r.save();
+    Test.assertEqualMessage(r.isAutoPaused(), false, "the pause ended with the ride");
+
+    _ticks(r, _RIDING, 10);
+    Test.assertEqualMessage(r.state(), RideRecorder.SAVED, "riding on does not revive a saved ride");
+    Test.assertEqualMessage(r.isRecording(), false, "and never claims to be recording");
+    Test.assertEqualMessage(r.hasRide(), false, "there is no session to lose");
+    return true;
+}
+
+(:test)
+function recorder_discardClearsAutoPause(logger as Test.Logger) as Boolean {
+    // The same hole on the other branch: discard() cleared the laps but not the
+    // pause flags. Both branches go through _end() now, which is the point.
+    var r = _rec(true);
+    r.start();
+    _ticks(r, _STOPPED, _PAUSE_SAMPLES);
+    r.discard();
+    Test.assertEqualMessage(r.isAutoPaused(), false, "the pause ended with the ride");
+
+    _ticks(r, _RIDING, 10);
+    Test.assertEqualMessage(r.state(), RideRecorder.IDLE, "still idle");
+    Test.assertEqualMessage(r.isRecording(), false, "and not recording");
+    Test.assertEqualMessage(r.hasRide(), false, "nothing to lose");
+    return true;
+}
+
+(:test)
+function recorder_slowSampleCountDoesNotCarryIntoTheNextRide(logger as Test.Logger) as Boolean {
+    // Honest about what this proves: start() has always cleared _slowSamples
+    // too, so this passes with or without the reset in _end(). It is here to
+    // pin the behaviour -- the count is a property of one ride -- not because
+    // a leaked count is reachable today.
+    var r = _rec(true);
+    r.start();
+    _ticks(r, _STOPPED, _PAUSE_SAMPLES - 1);
+    r.save();
+
+    r.start();
+    _ticks(r, _STOPPED, _PAUSE_SAMPLES - 1);
+    Test.assertEqualMessage(r.isAutoPaused(), false, "the new ride counts its own slow samples");
+    r.onTick(_STOPPED);
+    Test.assertEqualMessage(r.isAutoPaused(), true, "and pauses on its own fifth");
+    r.discard();
+    return true;
+}
+
 (:test)
 function recorder_lapsOnlyCountWhileRecording(logger as Test.Logger) as Boolean {
     var r = _rec(true);
