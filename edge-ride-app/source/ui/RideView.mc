@@ -288,38 +288,50 @@ class RideView extends WatchUi.MapTrackView {
         var left = 6;
         var right = 150;
 
+        // Vertical centres, tuned against a rendered screenshot rather than
+        // computed. TEXT_JUSTIFY_VCENTER centres the text *box*, and these
+        // fonts carry a lot of internal leading, so the glyphs do not sit where
+        // the arithmetic says they will. The first pass spaced these evenly on
+        // paper and came out visibly crowded between each label and its value.
+        var lblA = top + 8;    // row 1 labels
+        var heroY = top + 32;  // speed
+        var lblB = top + 60;   // row 2 labels
+        var valB = top + 77;   // row 2 values
+        var railRule = top + 94;
+        var railY = top + 105;
+
         // -- top row: the two that matter ---------------------------------
-        _label(dc, left, top + 11, Units.speedLabel());
-        _value(dc, left, top + 35, _speed(info), Theme.F_HERO);
+        _label(dc, left, lblA, Units.speedLabel());
+        _value(dc, left, heroY, _speed(info), Theme.F_HERO);
 
         var hr = _hrValue(info);
-        _label(dc, right, top + 11, _hrLabel(hr));
-        _value(dc, right, top + 27, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
-        _hrZoneBar(dc, right, top + 40, 88, 13, hr);
+        _label(dc, right, lblA, _hrLabel(hr));
+        _value(dc, right, top + 26, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
+        _hrZoneBar(dc, right, top + 38, 88, 13, hr);
 
         // -- second row ----------------------------------------------------
-        _label(dc, left, top + 67, "DISTANCE " + Units.longLabel());
+        _label(dc, left, lblB, "DISTANCE " + Units.longLabel());
         var ridden = _riddenMetres(info);
-        _value(dc, left, top + 82, (ridden == null) ? "--" : Units.long(ridden as Float),
+        _value(dc, left, valB, (ridden == null) ? "--" : Units.long(ridden as Float),
                Theme.F_MON);
         var total = _state.routeTotalDistance();
         if (total != null && ridden != null) {
             var vw = dc.getTextWidthInPixels(Units.long(ridden as Float), Theme.F_MON);
             dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(left + vw + 5, top + 82, Theme.F_REF,
+            dc.drawText(left + vw + 5, valB, Theme.F_REF,
                         "/ " + Units.long(total as Float),
                         Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        _label(dc, right, top + 67, "GEAR");
-        _value(dc, right, top + 82, _gear(info), Theme.F_MON);
+        _label(dc, right, lblB, "GEAR");
+        _value(dc, right, valB, _gear(info), Theme.F_MON);
 
         // -- the rail ------------------------------------------------------
         dc.setColor(Theme.RULE, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
-        dc.drawLine(0, top + 96, w, top + 96);
+        dc.drawLine(0, railRule, w, railRule);
         dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(left, top + 106, Theme.F_REF, _rail(info),
+        dc.drawText(left, railY, Theme.F_REF, _rail(info),
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
