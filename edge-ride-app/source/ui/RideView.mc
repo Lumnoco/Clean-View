@@ -202,15 +202,20 @@ class RideView extends WatchUi.MapTrackView {
     //! Dark cockpit, and the stakes are asymmetric: believing you are recording
     //! when you are not costs you the ride, while the reverse costs nothing. So
     //! silence means recording, and anything else is loud.
+    //! Reserved slots, not a stack.
+    //!
+    //! These used to pack: each pill drawn took the next row, so the
+    //! off-course pill sat at row 0 or row 1 depending on whether a status
+    //! message happened to be up. Glance-reading is muscle memory for
+    //! location, and the pill that moves under you is the one you most need
+    //! to find without hunting.
     private function _drawPills(dc as Dc) as Void {
-        var row = 0;
 
         // A status message outranks the recording state: it is transient, and
         // it is what the rider is waiting on. They share a row because they are
         // never both worth the space.
         if (_status != null) {
-            _pill(dc, _status as String, Theme.ACCENT, row);
-            row += 1;
+            _pill(dc, _status as String, Theme.ACCENT, 0);
         } else if (!_recorder.isRecording()) {
             var text = "NOT RECORDING";
             var color = Theme.DANGER;
@@ -226,20 +231,18 @@ class RideView extends WatchUi.MapTrackView {
                 color = Theme.CLEAR;
             }
 
-            _pill(dc, text, color, row);
-            row += 1;
+            _pill(dc, text, color, 0);
         }
 
         if (_state.isOffCourse()) {
-            _pill(dc, _offCourseText(), Theme.DANGER, row);
-            row += 1;
+            _pill(dc, _offCourseText(), Theme.DANGER, 1);
         }
 
         // Never let made-up numbers go unlabelled. This is the only thing on
         // screen that is louder than it looks important, and deliberately: the
         // rest of the screen is lying while it is up.
         if (_demo) {
-            _pill(dc, "DEMO", Theme.WARN, row);
+            _pill(dc, "DEMO", Theme.WARN, 2);
         }
     }
 
@@ -452,10 +455,16 @@ class RideView extends WatchUi.MapTrackView {
                     Theme.F_REF, Units.speedLabel(),
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
 
+        // The zone bar sits *beside* the number, not under it. Stacked, the
+        // two collided twice at different offsets: TEXT_JUSTIFY_VCENTER
+        // centres the text box and these glyphs sit low inside it, so the gap
+        // that measures right on paper renders as an underline. Alongside, the
+        // collision is not a tuning problem any more -- it cannot happen.
+        // It also puts this row on the same baseline as DISTANCE opposite.
         var hr = _hrValue(info);
         _label(dc, right, lblA, _hrLabel(hr));
-        _value(dc, right, top + 28, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
-        _hrZoneBar(dc, right, top + 38, 88, 13, hr);
+        _value(dc, right, heroY, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
+        _hrZoneBar(dc, right + 42, heroY - 6, 46, 12, hr);
 
         // -- second row ----------------------------------------------------
         _label(dc, left, lblB, "DISTANCE " + Units.longLabel());
@@ -587,6 +596,11 @@ class RideView extends WatchUi.MapTrackView {
         var z = _hrZones();
         if (hr == null || z == null || (z as Array).size() < 2) { return null; }
         var zones = z as Array<Number>;
+        // Non-monotonic or degenerate zones are not zones. Saying nothing beats
+        // colouring the bar by a boundary walk over nonsense.
+        for (var k = 1; k < zones.size(); k += 1) {
+            if (zones[k] <= zones[k - 1]) { return null; }
+        }
         var i = zones.size() - 2;
         while (i > 0 && hr < zones[i]) { i -= 1; }
         return i + 1;

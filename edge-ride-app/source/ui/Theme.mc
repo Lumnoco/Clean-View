@@ -8,12 +8,15 @@ module Theme {
     const PAPER  = Graphics.COLOR_WHITE;
     const MUTED  = Graphics.COLOR_DK_GRAY;
     const RULE   = Graphics.COLOR_LT_GRAY;
-    const ROUTE  = Graphics.COLOR_RED;
+    // Not red. DANGER is red, so the route and a threat shared a colour --
+    // and red is a Garmin basemap road colour, so the line competed with the
+    // cartography under it. Garmin's own courses render magenta for exactly
+    // this reason.
+    const ROUTE  = Graphics.COLOR_PURPLE;
     const ACCENT = Graphics.COLOR_BLUE;
     const WARN   = Graphics.COLOR_ORANGE;
     const DANGER = Graphics.COLOR_RED;
 
-    const PAD = 6;
 
     // Vertical bands. Tuned against the mockup: a turn banner that earns its
     // pixels, a map big enough to read the next junction, and a metric strip
