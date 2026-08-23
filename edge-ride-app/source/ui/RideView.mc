@@ -293,20 +293,30 @@ class RideView extends WatchUi.MapTrackView {
         // fonts carry a lot of internal leading, so the glyphs do not sit where
         // the arithmetic says they will. The first pass spaced these evenly on
         // paper and came out visibly crowded between each label and its value.
-        var lblA = top + 8;    // row 1 labels
-        var heroY = top + 32;  // speed
+        var lblA = top + 10;   // row 1 labels (right column only)
+        var heroY = top + 30;  // speed
         var lblB = top + 60;   // row 2 labels
         var valB = top + 77;   // row 2 values
         var railRule = top + 94;
         var railY = top + 105;
 
         // -- top row: the two that matter ---------------------------------
-        _label(dc, left, lblA, Units.speedLabel());
-        _value(dc, left, heroY, _speed(info), Theme.F_HERO);
+        //
+        // The speed unit sits beside the number rather than on a label line
+        // above it. A 26.5 px hero plus a label row does not fit above the
+        // second row without one crowding the other -- tried both, watched
+        // both collide -- and unit-to-the-right is the instrument idiom
+        // anyway. It also buys the hero the air a hero should have.
+        var speed = _speed(info);
+        _value(dc, left, heroY, speed, Theme.F_HERO);
+        dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + dc.getTextWidthInPixels(speed, Theme.F_HERO) + 6, heroY + 7,
+                    Theme.F_REF, Units.speedLabel(),
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
 
         var hr = _hrValue(info);
         _label(dc, right, lblA, _hrLabel(hr));
-        _value(dc, right, top + 26, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
+        _value(dc, right, top + 28, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
         _hrZoneBar(dc, right, top + 38, 88, 13, hr);
 
         // -- second row ----------------------------------------------------
