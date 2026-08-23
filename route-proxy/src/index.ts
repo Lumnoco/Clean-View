@@ -61,6 +61,27 @@ async function route(request: Request, env: Env): Promise<Response> {
   return json({ error: "not found" }, 404);
 }
 
+/**
+ * Points per chunk when the binding says nothing.
+ *
+ * 400 points x 10 bytes = 4000 raw, ~5336 characters once base64-encoded —
+ * Connect IQ has no binary response type, so every chunk pays 33% inflation,
+ * and the device needs roughly twice the payload in memory while decoding.
+ * That sits comfortably inside the 8-32 kB response ceiling.
+ *
+ * The default used to be 600, which is 8000 base64 characters: exactly on the
+ * bottom edge of that ceiling. A device and phone pairing at the low end would
+ * return -402 for every chunk, and since one failed chunk aborts the download,
+ * no route would ever load on it.
+ */
+export const DEFAULT_CHUNK_POINTS = 400;
+
+/** Chunk size from the binding, falling back when it is absent or nonsense. */
+export function chunkSize(env: Env): number {
+  const n = parseInt(env.CHUNK_POINTS ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_CHUNK_POINTS;
+}
+
 async function prepare(env: Env, id: number) {
   const detail = await getRoute(env, id);
   const tolerance = parseFloat(env.SIMPLIFY_TOLERANCE_M ?? "8") || 8;
@@ -118,7 +139,7 @@ function usableFrame(points: Point[]): number[] | null {
 
 async function meta(env: Env, id: number): Promise<Response> {
   const { detail, points, cues } = await prepare(env, id);
-  const chunkPoints = parseInt(env.CHUNK_POINTS ?? "600", 10) || 600;
+  const chunkPoints = chunkSize(env);
   const total = points.length > 0 ? points[points.length - 1]!.dist : 0;
 
   return json({
@@ -139,7 +160,7 @@ async function points(env: Env, id: number, n: number): Promise<Response> {
   if (!Number.isFinite(n) || n < 0) return json({ error: "bad chunk" }, 400);
 
   const { points } = await prepare(env, id);
-  const chunkPoints = parseInt(env.CHUNK_POINTS ?? "600", 10) || 600;
+  const chunkPoints = chunkSize(env);
   const start = n * chunkPoints;
   if (start >= points.length) return json({ error: "chunk out of range" }, 404);
 

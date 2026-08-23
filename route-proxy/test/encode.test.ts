@@ -31,8 +31,8 @@ describe("encodePoints", () => {
   });
 
   it("produces a payload that fits the device budget", () => {
-    const pts = Array.from({ length: 600 }, (_, i) => p(38.8 + i * 1e-5, -94.8, 300));
-    expect(encodePoints(pts).byteLength).toBe(6000);
+    const pts = Array.from({ length: 400 }, (_, i) => p(38.8 + i * 1e-5, -94.8, 300));
+    expect(encodePoints(pts).byteLength).toBe(4000);
   });
 });
 
