@@ -95,3 +95,43 @@ describe("toBase64", () => {
     expect(b64.length).toBeLessThan(6000);
   });
 });
+
+/**
+ * Three points chosen to exercise every sign and both hemispheres:
+ *
+ *   38.85391,  -94.7963,   312 m   northern, western, positive elevation
+ *  -33.8688,   151.2093,    -5 m   southern, eastern, negative elevation
+ *   45.0001,  -122.6784,  1000 m   the value from docs/core-api.md that a
+ *                                  32-bit Float stores as 45.000099182
+ */
+const WIRE_FIXTURE_POINTS = [
+  p(38.85391, -94.7963, 312),
+  p(-33.8688, 151.2093, -5),
+  p(45.0001, -122.6784, 1000),
+];
+
+/**
+ * SHARED CONSTANT — the same literal string appears as WIRE_FIXTURE_B64 in
+ * edge-ride-app/source/tests/WireTests.mc, where it is decoded back to the
+ * three points above.
+ *
+ * Everything before this test verified the two sides of the wire format
+ * independently: the proxy round-tripped its own encoder, and the device tested
+ * nothing at all. A byte-order or offset regression on either side passed both
+ * suites while silently corrupting every coordinate in a route. Pinning one
+ * literal from both ends is what makes that impossible.
+ *
+ * So: changing this string without changing the copy in WireTests.mc is the bug
+ * this pair exists to catch. Edit them together or not at all.
+ */
+const WIRE_FIXTURE_B64 = "Fyii3Md/O4gBOOvQCABaILVI//sa0nhotuDDAAPo";
+
+describe("wire format fixture", () => {
+  it("encodes to exactly the string the device decodes", () => {
+    expect(toBase64(encodePoints(WIRE_FIXTURE_POINTS))).toBe(WIRE_FIXTURE_B64);
+  });
+
+  it("is three whole points and nothing else", () => {
+    expect(encodePoints(WIRE_FIXTURE_POINTS).byteLength).toBe(3 * POINT_BYTES);
+  });
+});
