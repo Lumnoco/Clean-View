@@ -20,6 +20,21 @@ class RouteLoader extends RouteListener {
         _view.setStatus("ROUTE " + (chunk + 1).toString() + "/" + total.toString());
     }
 
+    //! Say a retry is happening, rather than leaving the progress text frozen.
+    //!
+    //! A rider standing at a trailhead watching "ROUTE 3/7" for four seconds
+    //! has no way to tell a slow link from a dead one, and the pill is the only
+    //! channel there is -- NO ROUTE PROXY and LOADING ROUTES are still styled
+    //! identically (KEV-90), so this has to read as different in *words*, not in
+    //! colour. Numbered from 1 to match the progress text beside it.
+    public function onRouteRetry(chunk as Number, attempt as Number) as Void {
+        if (chunk < 0) {
+            _view.setStatus("ROUTE INFO RETRY");
+            return;
+        }
+        _view.setStatus("CHUNK " + (chunk + 1).toString() + " RETRY");
+    }
+
     private var _pending as Array<Numeric> or Null = null;
     private var _pendingCues as Array or Null = null;
 
