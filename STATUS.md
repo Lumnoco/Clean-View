@@ -135,12 +135,16 @@ while UI work proceeded in parallel. That boundary has held.
 
 ## Open work
 
-Tracked in Linear under **Garmin Ride App**. 15 of 19 issues closed. Remaining:
+Tracked in Linear under **Garmin Ride App**. 17 of 20 issues closed. Remaining:
 
-- **KEV-47** field test on the physical device (partly done)
-- **KEV-44** off-course and climb alerts — built and unit tested, never heard
+- **KEV-47** field test on the physical device — *in progress*, bench work done
+- **KEV-39** recording lifecycle — *in progress*: built, never exercised on a
+  real ride
+- **KEV-49** alert vibration, and radar tones that track threat level. Split out
+  of KEV-44, which shipped tones only. Vibration is the one that matters before
+  a long ride: every alert is audible-only today, and the moment each exists for
+  is the moment audio is worst.
 - **KEV-46** Venu 4 watch face — paused, see `venu-watchface/README.md`
-- **KEV-39** recording lifecycle — built, never exercised on a real ride
 
 ## Known rough edges
 
