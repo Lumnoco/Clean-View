@@ -3,11 +3,34 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 151 device tests and 75 proxy tests pass.
+to `main`. 163 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
-**Ride it.** Everything below the bench line is unproven, and the recording
+**Screenshot the off-course band before you ride** (KEV-80). It has never been
+rendered -- not once, in the simulator or anywhere else. Screen Recording
+permission for the agent session was revoked mid-session, so the change was
+merged on a clean compile and a code review and nothing more. The old
+off-course *pill* is deleted, so if the band fails to draw, the most important
+alert in the app has **no visual channel at all** -- and per KEV-49 this
+hardware has no vibration motor, leaving only a tone that is itself unproven
+under wind.
+
+To see it: set `DemoRide.ENABLED = true`, and offset the demo rider off its own
+line -- add `+ 0.00072d` to the latitude returned by `Rider.step()` (~80 m) --
+then run and look for:
+
+1. the number and unit not colliding with the stacked OFF/COURSE at a large
+   distance;
+2. the dart pointing the way the compass letters say;
+3. the digits staying on one baseline when flipping between the turn band and
+   the off-course band;
+4. the two-line word not clipping -- 17 px glyphs on 22 px centres is the
+   tightest thing on the band.
+
+Then revert both edits.
+
+**Then ride it.** Everything below the bench line is unproven, and the recording
 lifecycle has still never recorded a real ride.
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
