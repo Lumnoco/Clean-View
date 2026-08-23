@@ -41,11 +41,21 @@ Connect and forwards to Strava, *before* trusting it with a ride you care about.
 carrying the times, with `0.0 MPH` reading as a number and its unit alongside.
 Anything showing three columns of numbers is an old build.
 
-**Deploy the proxy first if the ride is long.** `npm run deploy` in
-`route-proxy/`. Four Worker changes are committed and none of them are live:
-cue-frame correction (KEV-63), 400-point chunks (KEV-71), route caching
-(KEV-70), and the course-point ordering fix (KEV-78). Until then turns still
-announce up to ~200 m late on a long route.
+**The proxy is deployed** (2026-08-23, version `2af3ea87`). All four Worker
+changes are live -- cue-frame correction (KEV-63), 400-point chunks (KEV-71),
+route caching (KEV-70), the course-point ordering fix (KEV-78) -- and three of
+them were measured against the live Worker and a real RideWithGPS account:
+
+- a chunk is **exactly 400 points, 4000 bytes, 5336 base64 characters**, which
+  is the number `docs/wire-format.md` reasons for and comfortably under the
+  8 kB floor of the response ceiling;
+- `meta` cold 148 ms, warm 51 ms, so the prepared route is being cached rather
+  than re-fetched and re-simplified per request;
+- on a 44 km route the last cue sits at 44,215 m against a total of 44,234 m --
+  cues are inside our own distance frame, not RideWithGPS's longer one.
+
+KEV-78 is live but **not** verified in production: proving it needs a route
+containing a non-navigational course point whose type contains "right".
 
 ## What happened in the 2026-08-23 session
 
