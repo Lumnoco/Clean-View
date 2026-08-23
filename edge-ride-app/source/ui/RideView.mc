@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.UserProfile;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Position;
@@ -255,18 +256,28 @@ class RideView extends WatchUi.MapTrackView {
         }
     }
 
-    //! Metric strip: two tiers, three columns each.
+    //! Metric strip, option A: a 2x2 grid of live metrics over one quiet rail.
     //!
-    //!   REMAINING · 80.5      HEART      SPEED
-    //!   38.4                   148         0.0
-    //!   ARRIVE               CLOCK       GEAR
-    //!   16:21                14:29          6
+    //!   SPEED                 HEART . Z3
+    //!   14.2                  148  [zone bar]
+    //!   DISTANCE MI           GEAR
+    //!   12.4 / 80.5           6
+    //!   ------------------------------------
+    //!   68.1 TO GO . ARRIVE 09:05 . 09:47
     //!
-    //! Course total lives in the label rather than beside the number: at 246px
-    //! "38.4/80.5" as one value would eat three quarters of the row, and total
-    //! is reference information anyway while remaining is the question.
+    //! Speed and heart are the pair that matter, so they take the top row.
+    //! Everything time-shaped lands on the rail: those values are all answers
+    //! to "when does this end", so they read as a set rather than as three
+    //! cells competing with the grid above.
+    //!
+    //! Positions are vertical *centres*, not text-box tops. Reported font
+    //! heights on this device include large internal leading -- THAI_HOT
+    //! reports far more than its glyphs occupy -- so laying out from the top
+    //! of the box puts everything in the wrong place. TEXT_JUSTIFY_VCENTER
+    //! makes the layout independent of leading.
     private function _drawStrip(dc as Dc, w as Number, h as Number) as Void {
         var top = h - Theme.STRIP_H;
+        var info = Activity.getActivityInfo();
 
         dc.setColor(Theme.PAPER, Theme.PAPER);
         dc.fillRectangle(0, top, w, Theme.STRIP_H);
@@ -274,59 +285,161 @@ class RideView extends WatchUi.MapTrackView {
         dc.setPenWidth(2);
         dc.drawLine(0, top, w, top);
 
-        var info = Activity.getActivityInfo();
-        var mid = w / 2;
-        var right = w - 6;
+        var left = 6;
+        var right = 150;
 
-        var rowA = top + 4;
-        _cellL(dc, 6, rowA, _distanceLabel(info), _distanceValue(info), Graphics.FONT_NUMBER_MEDIUM);
-        _cellC(dc, mid, rowA, "HEART", _hr(info), Graphics.FONT_NUMBER_MILD);
-        _cellR(dc, right, rowA, Units.speedLabel(), _speed(info), Graphics.FONT_NUMBER_MEDIUM);
+        // -- top row: the two that matter ---------------------------------
+        _label(dc, left, top + 11, Units.speedLabel());
+        _value(dc, left, top + 35, _speed(info), Theme.F_HERO);
 
-        var rowB = top + 60;
-        _cellL(dc, 6, rowB, "ARRIVE", _eta(), Graphics.FONT_MEDIUM);
-        _cellC(dc, mid, rowB, "TIME", _clock(), Graphics.FONT_MEDIUM);
-        _cellR(dc, right, rowB, "GEAR", _gear(info), Graphics.FONT_MEDIUM);
-    }
+        var hr = _hrValue(info);
+        _label(dc, right, top + 11, _hrLabel(hr));
+        _value(dc, right, top + 27, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
+        _hrZoneBar(dc, right, top + 40, 88, 13, hr);
 
-    private function _cellL(dc as Dc, x as Number, y as Number, label as String,
-                            value as String, font as Graphics.FontDefinition) as Void {
-        _cell(dc, x, y, label, value, font, Graphics.TEXT_JUSTIFY_LEFT);
-    }
-
-    private function _cellC(dc as Dc, x as Number, y as Number, label as String,
-                            value as String, font as Graphics.FontDefinition) as Void {
-        _cell(dc, x, y, label, value, font, Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    private function _cellR(dc as Dc, x as Number, y as Number, label as String,
-                            value as String, font as Graphics.FontDefinition) as Void {
-        _cell(dc, x, y, label, value, font, Graphics.TEXT_JUSTIFY_RIGHT);
-    }
-
-    private function _cell(dc as Dc, x as Number, y as Number, label as String,
-                           value as String, font as Graphics.FontDefinition,
-                           justify as Number) as Void {
-        dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, Graphics.FONT_XTINY, label, justify);
-        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y + 11, font, value, justify);
-    }
-
-    //! With a course loaded: remaining, with the total alongside for context.
-    //! Without one: simply how far you have ridden.
-    private function _distanceLabel(info as Activity.Info or Null) as String {
-        var unit = Units.longLabel();
-        if (_state.distanceRemaining() == null) { return "DISTANCE " + unit; }
+        // -- second row ----------------------------------------------------
+        _label(dc, left, top + 67, "DISTANCE " + Units.longLabel());
+        var ridden = _riddenMetres(info);
+        _value(dc, left, top + 82, (ridden == null) ? "--" : Units.long(ridden as Float),
+               Theme.F_MON);
         var total = _state.routeTotalDistance();
-        if (total == null) { return "REMAINING " + unit; }
-        return "REMAINING / " + Units.long(total as Float) + " " + unit;
+        if (total != null && ridden != null) {
+            var vw = dc.getTextWidthInPixels(Units.long(ridden as Float), Theme.F_MON);
+            dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(left + vw + 5, top + 82, Theme.F_REF,
+                        "/ " + Units.long(total as Float),
+                        Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        _label(dc, right, top + 67, "GEAR");
+        _value(dc, right, top + 82, _gear(info), Theme.F_MON);
+
+        // -- the rail ------------------------------------------------------
+        dc.setColor(Theme.RULE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawLine(0, top + 96, w, top + 96);
+        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left, top + 106, Theme.F_REF, _rail(info),
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    private function _distanceValue(info as Activity.Info or Null) as String {
-        var remaining = _state.distanceRemaining();
-        if (remaining != null) { return Units.long(remaining as Float); }
-        return _ridden(info);
+    //! Everything time-shaped, on one line. With a route: how much further, and
+    //! when you finish. Without one: how long you have been out. The wall clock
+    //! is always last -- it is the one genuinely ambient value on the panel.
+    private function _rail(info as Activity.Info or Null) as String {
+        var out = "";
+        var rem = _state.distanceRemaining();
+        if (rem != null) {
+            out += Units.long(rem as Float) + " " + Units.longLabel() + " TO GO · ARRIVE "
+                 + _eta() + " · ";
+        } else {
+            var el = _elapsed(info);
+            if (el != null) { out += (el as String) + " ELAPSED · "; }
+        }
+        return out + _clock();
+    }
+
+    private function _elapsed(info as Activity.Info or Null) as String or Null {
+        if (info == null || !(info has :timerTime) || info.timerTime == null) { return null; }
+        var secs = (info.timerTime as Number) / 1000;
+        var h = secs / 3600;
+        var m = (secs % 3600) / 60;
+        if (h > 0) { return h.format("%d") + ":" + m.format("%02d"); }
+        return m.format("%d") + ":" + (secs % 60).format("%02d");
+    }
+
+    private function _label(dc as Dc, x as Number, cy as Number, text as String) as Void {
+        dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, cy, Theme.F_LABEL, text,
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    private function _value(dc as Dc, x as Number, cy as Number, text as String,
+                            font as Graphics.FontDefinition) as Void {
+        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, cy, font, text,
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // -- heart rate zones -------------------------------------------------
+    //
+    // Read once and cached: the profile does not change mid-ride, and this
+    // runs inside a 1 Hz draw. Classification arguably belongs in core (see
+    // KEV-73, which moves gear and heart behind RideState); it sits here for
+    // now because the view already reads heart rate directly, so this is the
+    // same existing boundary leak rather than a new one.
+
+    private var _zones as Array<Number> or Null = null;
+    private var _zonesRead as Boolean = false;
+
+    private function _hrZones() as Array<Number> or Null {
+        if (!_zonesRead) {
+            _zonesRead = true;
+            try {
+                _zones = UserProfile.getHeartRateZones(UserProfile.HR_ZONE_SPORT_BIKING);
+            } catch (e) {
+                _zones = null;
+            }
+        }
+        return _zones;
+    }
+
+    private function _hrValue(info as Activity.Info or Null) as Number or Null {
+        if (info != null && (info has :currentHeartRate) && info.currentHeartRate != null) {
+            return info.currentHeartRate as Number;
+        }
+        return (_demo && _fakeHr >= 0) ? _fakeHr : null;
+    }
+
+    //! 1-based zone, or null when we cannot say.
+    private function _hrZoneOf(hr as Number or Null) as Number or Null {
+        var z = _hrZones();
+        if (hr == null || z == null || (z as Array).size() < 2) { return null; }
+        var zones = z as Array<Number>;
+        var i = zones.size() - 2;
+        while (i > 0 && hr < zones[i]) { i -= 1; }
+        return i + 1;
+    }
+
+    private function _hrLabel(hr as Number or Null) as String {
+        var zone = _hrZoneOf(hr);
+        return (zone == null) ? "HEART" : ("HEART · Z" + zone.toString());
+    }
+
+    //! One rectangle in the zone's colour, with a line showing position inside
+    //! that zone. Two different questions, two channels -- and the number is
+    //! still on screen, so colour is never the only carrier.
+    private function _hrZoneBar(dc as Dc, x as Number, y as Number, w as Number,
+                                barH as Number, hr as Number or Null) as Void {
+        var zone = _hrZoneOf(hr);
+        if (zone == null) {
+            dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(2);
+            dc.drawRectangle(x, y, w, barH);
+            return;
+        }
+
+        var zones = _hrZones() as Array<Number>;
+        var lo = zones[zone - 1];
+        var hi = zones[zone];
+        var f = (hi > lo) ? ((hr as Number) - lo).toFloat() / (hi - lo).toFloat() : 0.0;
+        if (f < 0.0) { f = 0.0; }
+        if (f > 1.0) { f = 1.0; }
+
+        dc.setColor(Theme.HR_ZONE[zone - 1] as Graphics.ColorType, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, y, w, barH);
+        dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawRectangle(x, y, w, barH);
+
+        // The marker inverts on zone 5: a dark line on Garmin red is the one
+        // pairing that loses contrast on an unlit panel.
+        dc.setColor((zone >= 5) ? Theme.PAPER : Theme.INK, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(3);
+        var mx = x + (w * f).toNumber();
+        if (mx < x + 2) { mx = x + 2; }
+        if (mx > x + w - 2) { mx = x + w - 2; }
+        dc.drawLine(mx, y, mx, y + barH);
     }
 
     private function _riddenMetres(info as Activity.Info or Null) as Float or Null {
@@ -355,13 +468,6 @@ class RideView extends WatchUi.MapTrackView {
         return Units.speed(info.currentSpeed as Float);
     }
 
-    private function _hr(info as Activity.Info or Null) as String {
-        if (info != null && (info has :currentHeartRate) && info.currentHeartRate != null) {
-            return info.currentHeartRate.toString();
-        }
-        return (_demo && _fakeHr >= 0) ? _fakeHr.toString() : "--";
-    }
-
     //! Gear as a plain position number, 1-based. On a 1x drivetrain the cog
     //! index is what you actually think in; tooth counts are noise.
     private function _gear(info as Activity.Info or Null) as String {
@@ -379,6 +485,6 @@ class RideView extends WatchUi.MapTrackView {
         if (secs == null) { return "--"; }
         var at = Time.now().add(new Time.Duration(secs));
         var i = Time.Gregorian.info(at, Time.FORMAT_SHORT);
-        return i.hour.format("%d") + ":" + i.min.format("%02d");
+        return i.hour.format("%02d") + ":" + i.min.format("%02d");
     }
 }

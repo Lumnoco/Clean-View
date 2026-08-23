@@ -24,14 +24,34 @@ module Theme {
     // is meaningful rather than ambiguous.
     const RADAR_H  = 6;
     const BANNER_H = 52;
-    const STRIP_H  = 90;
+    const STRIP_H  = 116;
 
     const MAP_TOP    = RADAR_H + BANNER_H;
     const MAP_BOTTOM = 322 - STRIP_H;
 
     const CLEAR = Graphics.COLOR_DK_GREEN;
 
+    // The tier ramp, measured from Devices/edge540/simulator.json rather than
+    // guessed. Glyph heights: 26.50 / 13.90 / 8.54 / 4.88. Hero to reference is
+    // 3.1x, which is what rule 2 asks for.
+    //
+    // F_LABEL is the only tier a rider never reads a *value* in. A label may
+    // carry a name and a unit; the moment it carries a number, that number is
+    // unreadable and you have hidden it while believing you showed it.
+    const F_HERO  = Graphics.FONT_NUMBER_THAI_HOT;
+    const F_MON   = Graphics.FONT_NUMBER_MILD;
+    const F_REF   = Graphics.FONT_MEDIUM;
     const F_LABEL = Graphics.FONT_XTINY;
-    const F_VALUE = Graphics.FONT_MEDIUM;
-    const F_BIG   = Graphics.FONT_NUMBER_MEDIUM;
+
+    // Heart rate zones, following Garmin Connect so the colours read the same
+    // as every other screen the rider already knows. Colour reinforces the
+    // zone; the zone number in the label carries it, because MIP mutes all
+    // five in daylight.
+    const HR_ZONE = [
+        Graphics.COLOR_LT_GRAY,   // 1 warm up
+        Graphics.COLOR_BLUE,      // 2 easy
+        Graphics.COLOR_GREEN,     // 3 aerobic
+        Graphics.COLOR_ORANGE,    // 4 threshold
+        Graphics.COLOR_RED        // 5 maximum
+    ];
 }
