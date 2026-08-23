@@ -90,9 +90,10 @@ clipping the clock.
   -- a dropped cue means a real junction silently vanishes from the sheet.
 - **KEV-86 -- only the "approaching" radar state has been seen.** The per-target
   marks, the closing state and the no-sensor dashes have never been drawn.
-- **KEV-73/74 were not done.** An agent was working on moving gear and heart
-  rate behind `RideState` and auditing `docs/core-api.md`, and hit the account
-  spend limit before committing anything. Nothing to salvage; re-run it.
+- **KEV-73/74 were not done**, but there *is* something to start from. The
+  agent hit the spend limit before committing; its uncommitted work was
+  recovered onto `wip/kev-73-74-gear-hr-in-ridestate` (see below). This file
+  previously said "nothing to salvage", which was wrong.
 - **`HEART · Z1` at 148 bpm** in the simulator. The monotonic guard passed, so
   either the simulator profile has unset zones or `_hrZoneOf`'s boundary walk is
   wrong. **Check against real zones on device**; if it still reads Z1 at 148 on
@@ -298,12 +299,13 @@ freely. 37 of 60 issues closed. Open, roughly in the order that matters:
 - **KEV-95** the unexplained route-load crash
 - **KEV-39** recording lifecycle, **KEV-53** buttons -- built, never exercised
 - **KEV-73/74** gear and heart rate behind `RideState`, and the `core-api.md`
-  audit. Started by an agent, nothing committed, needs re-running.
+  audit. A recovered starting point exists on
+  `wip/kev-73-74-gear-hr-in-ridestate`; it needs re-applying, not merging.
+  `RideView.mc` is free again, so this is the natural next piece of work.
 - **KEV-67** the remaining `locate()` cost; **KEV-84**, **KEV-86** the unseen
   render paths
 - **KEV-68** there is no route cache but `docs/wire-format.md` says there is --
   the stated normal case (trailhead, no signal) is the one case that cannot work
-- **KEV-69** one failed chunk aborts the whole download with no retry
 - **KEV-75** Douglas-Peucker is dead on the production path
 - **KEV-79** maintainability sweep; **KEV-54** on-device settings; **KEV-55**
   every ride records as gravel; **KEV-56** map zoom
@@ -332,12 +334,27 @@ with the route cache keyed per account. The sideloaded app is unaffected. Only
 the device-side consent flow is parked, so the door is open at no ongoing cost
 and nothing needs undoing.
 
-### Worktrees to clean up
+### Worktrees — cleaned up 2026-08-23
 
-Four agent worktrees are still on disk under `.claude/worktrees/`. Their work is
-merged or cherry-picked except `agent-a29f268dbfb4b6763`, which committed
-nothing. `git worktree list` to see them; remove when you are satisfied nothing
-is left behind.
+All seven `agent-*` worktrees are gone, audited by content rather than by
+commit subject first. Two of them turned out to hold *uncommitted* work, which
+is why "it committed nothing" is not the same as "there is nothing there":
+
+- **`wip/kev-73-74-gear-hr-in-ridestate`** (`8b3424a`) — the KEV-73/74 attempt
+  this file previously wrote off as "nothing to salvage". It was 375
+  insertions across four files. Based on `3613a1c`, so it will not replay:
+  KEV-49 changed the `updateFrom` signature and KEV-80/81/87 rebuilt the view.
+  Re-apply the intent, do not merge the diff.
+- **`wip/kev-67-projected-frame-helpers`** (`1fa1d78`) — a redundant second take
+  on the cosine removal, kept only for its projected-frame helpers.
+
+Both are pushed. `ui-ride-screen` (branch `route-ingestion`) was left alone: its
+content is merged, but it was not agent-created.
+
+**The lesson worth keeping:** a stale worktree handed an agent a base 33 commits
+old today, and its work would have silently reverted the metric-strip rebuild
+had it been merged unread. Check `git merge-base --is-ancestor` before trusting
+any branch an agent hands back.
 
 ## Known rough edges
 
