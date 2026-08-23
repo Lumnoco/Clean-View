@@ -11,11 +11,45 @@ real ride.
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
 Connect and forwards to Strava, *before* trusting it with a ride you care about.
 
-**Confirm the right build is on the device before setting off:** the top-right
-metric label reads `MPH` or `KM/H` on current builds and `SPEED` on anything
-before `a2705dd`. One glance, no menu. A stale sideload already cost an hour
-once -- heart rate stuck at 148 with distance showing `--` is the *old* build's
-signature, not a regression.
+**Confirm the right build is on the device before setting off:** this build is
+unmistakable -- the metric strip is a 2x2 grid (speed / heart, distance / gear)
+over a single thin rail carrying the times. Anything showing three columns of
+numbers is an old build.
+
+## Read this first: what is new, and what has never been seen
+
+Two sessions of review produced 33 Linear issues (KEV-62 to KEV-94) and seven
+commits on `review-fixes-pre-ride`. What is in this build:
+
+**Correctness, bench-verified only:**
+
+- **KEV-62** the nearest-point search can no longer match the far leg of an
+  out-and-back. It used to be able to report "0.0 remaining, no turns" at the
+  start line. Ride a there-and-back and watch the first fix.
+- **KEV-65** losing GPS while off course no longer plays the "back on course"
+  chime. Ride off route, then into tree cover.
+- **KEV-64** `onStop` now saves an open ride. Untestable at a bench and it has
+  no test -- confirm a FIT survives an exit that does not go through the back
+  button.
+- **KEV-93/91** the route picker no longer pushes itself on top of the ride
+  screen. Launch, press START immediately, and confirm nothing steals the
+  press. Loading a route is now under the ride menu.
+
+**The strip has never been rendered.** The layout was written against measured
+font metrics but the simulator would not load the app for a look -- `monkeydo`
+returned nothing and the window would not capture. So the 2x2 grid, the heart
+zone bar and the rail are **unproven at the pixel level**. Expect to need offset
+tweaks. Check in particular:
+
+- Does the speed hero (`FONT_NUMBER_THAI_HOT`) fit, or does it overflow its
+  quadrant? This is the single most likely thing to be wrong.
+- Do the heart zone bar and the gear digit collide?
+- Does the rail text fit on one line at 246 px, or does it clip?
+- Does the map still render? `STRIP_H` went 90 to 116, so `MAP_BOTTOM` moved.
+
+**Not in this build:** KEV-63 (cue distances in the wrong frame) is a Cloudflare
+Worker change and needs `npm run deploy` in `route-proxy/` before it does
+anything. Turns still announce up to ~200 m late on a long route until then.
 
 Then watch for, in rough order of how likely they are to disappoint:
 
