@@ -300,15 +300,21 @@ class RideView extends WatchUi.MapTrackView {
 
     //! Trim to fit, with an ellipsis. Measured rather than assumed: character
     //! budgets are a guess and this font is not fixed width.
+    //!
+    //! Bounded on every side, because this runs inside a 1 Hz draw and a
+    //! runaway loop here would take the watchdog with it. `substring` is
+    //! nullable in Monkey C, so its result is checked rather than cast.
     private function _fit(dc as Dc, text as String, avail as Number) as String {
         if (avail <= 0) { return ""; }
         if (dc.getTextWidthInPixels(text, Theme.F_REF) <= avail) { return text; }
-        var out = text;
-        while (out.length() > 1) {
-            out = out.substring(0, out.length() - 1) as String;
-            if (dc.getTextWidthInPixels(out + "...", Theme.F_REF) <= avail) {
-                return out + "...";
-            }
+
+        var n = text.length();
+        while (n > 1) {
+            n -= 1;
+            var cut = text.substring(0, n);
+            if (cut == null) { return ""; }
+            var out = (cut as String) + "...";
+            if (dc.getTextWidthInPixels(out, Theme.F_REF) <= avail) { return out; }
         }
         return "";
     }

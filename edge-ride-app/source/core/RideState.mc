@@ -25,7 +25,14 @@ module Core {
         TURN_SHARP_RIGHT = 6,
         TURN_STRAIGHT = 7,
         TURN_UTURN = 8,
-        TURN_ARRIVE = 9
+        TURN_ARRIVE = 9,
+
+        //! A cue exists here, but its manoeuvre did not map to anything we
+        //! recognise. Distinct from TURN_NONE, which means no cue is pending
+        //! at all, and emphatically distinct from TURN_STRAIGHT -- rendering
+        //! an unmapped manoeuvre as "carry on" is a confident instruction to
+        //! ride past a junction you were supposed to turn at.
+        TURN_UNKNOWN = 10
     }
 
     enum ThreatLevel {

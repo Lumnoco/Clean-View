@@ -37,7 +37,10 @@ module Core {
                     && !(d instanceof Lang.Double)) { continue; }
 
                 _dist.add((d as Numeric).toFloat());
-                _type.add((t instanceof Lang.Number) ? t as Number : TURN_STRAIGHT);
+                // A missing or non-numeric type is not a straight-on. We do
+                // not know what it is, and saying so is the only honest
+                // option at a junction.
+                _type.add((t instanceof Lang.Number) ? t as Number : TURN_UNKNOWN);
                 var n = c["n"];
                 _name.add((n instanceof Lang.String) ? n as String : "");
             }

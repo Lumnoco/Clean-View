@@ -20,8 +20,31 @@ module TurnArrow {
             case Core.TURN_SHARP_LEFT:  _elbow(dc, x, y, size, false, -1);break;
             case Core.TURN_UTURN:       _uturn(dc, x, y, size);           break;
             case Core.TURN_ARRIVE:      _arrive(dc, x, y, size);          break;
-            default:                    _straight(dc, x, y, size);        break;
+            case Core.TURN_STRAIGHT:    _straight(dc, x, y, size);        break;
+
+            // Nothing pending: draw nothing. An empty slot says "no turn
+            // ahead"; an arrow in it would say "go this way".
+            case Core.TURN_NONE:                                          break;
+
+            // Anything else is a manoeuvre we failed to map. Say so. This used
+            // to fall through to _straight, which made an unmapped cue
+            // indistinguishable from a correct instruction to carry on -- the
+            // worst available behaviour, because a rider who trusts the banner
+            // rides straight past the junction.
+            default:                    _unknown(dc, x, y, size);         break;
         }
+    }
+
+    //! A ringed question mark: there is a junction here and we do not know
+    //! which way. The same honesty as a dash on a missing metric, applied to
+    //! an arrow.
+    function _unknown(dc as Dc, x as Number, y as Number, size as Number) as Void {
+        var cx = x + (size / 2);
+        var cy = y + (size / 2);
+        dc.setPenWidth(3);
+        dc.drawCircle(cx, cy, (size / 2) - 2);
+        dc.drawText(cx, cy, Graphics.FONT_SMALL, "?",
+                    Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! A stem rising from the bottom that turns off to one side.
