@@ -22,7 +22,12 @@ module Theme {
     // top edge: readable in peripheral vision, costs no map width, and never
     // moves. Green means "checked, clear" -- a positive signal, so its absence
     // is meaningful rather than ambiguous.
-    const RADAR_H  = 6;
+    // Reserved permanently, and the fill grows inside it. If the band's own
+    // height tracked the threat level, the banner, the map and the whole strip
+    // below would shift by up to 8px at exactly the moment a vehicle is
+    // closing -- a position-constancy break triggered by the one event you
+    // least want the screen moving during.
+    const RADAR_H  = 12;
     const BANNER_H = 52;
     const STRIP_H  = 116;
 

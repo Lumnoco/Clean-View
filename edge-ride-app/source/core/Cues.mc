@@ -100,6 +100,26 @@ module Core {
             return _type[_idx];
         }
 
+        //! The turn *after* the next one.
+        //!
+        //! On gravel "left, then immediate right" is common, and committing to
+        //! a junction knowing only the first half of it is how you end up on
+        //! the wrong road with the banner still insisting you were right.
+        //! Everything needed is already here -- this reads one index further
+        //! along the same list.
+        public function afterDistance() as Float or Null {
+            var j = _idx + 1;
+            if (_idx < 0 || j >= _dist.size() || _travelled == null) { return null; }
+            var d = _dist[j] - (_travelled as Float);
+            return (d < 0.0) ? 0.0 : d;
+        }
+
+        public function afterType() as Number {
+            var j = _idx + 1;
+            if (_idx < 0 || j >= _type.size()) { return TURN_NONE; }
+            return _type[j];
+        }
+
         public function nextName() as String or Null {
             if (_idx < 0) { return null; }
             var n = _name[_idx];

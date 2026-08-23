@@ -416,6 +416,18 @@ module Core {
             return _demo ? TURN_RIGHT : TURN_NONE;
         }
 
+        //! The turn after the next one. Null distance means there is not one
+        //! ahead, or we cannot place ourselves on the route yet.
+        public function turnAfterNextDistance() as Float or Null {
+            if (hasCues()) { return (_cueSheet as CueSheet).afterDistance(); }
+            return _demo ? 1400.0 : null;
+        }
+
+        public function turnAfterNextType() as Number {
+            if (hasCues()) { return (_cueSheet as CueSheet).afterType(); }
+            return _demo ? TURN_LEFT : TURN_NONE;
+        }
+
         public function nextTurnName() as String or Null {
             if (hasCues()) { return (_cueSheet as CueSheet).nextName(); }
             return _demo ? "Rocky Ridge Rd" : null;

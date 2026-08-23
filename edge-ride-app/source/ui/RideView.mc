@@ -20,6 +20,10 @@ class RideView extends WatchUi.MapTrackView {
     //! than a literal buried in a comparison.
     private const BANNER_LEAD_M = 500.0;
 
+    //! Full scale of the radar band, metres. A Varia reports to roughly this;
+    //! anything further back pins to the left edge rather than falling off it.
+    private const RADAR_RANGE_M = 140.0;
+
     private var _state as Core.RideState;
     private var _recorder as RideRecorder;
     private var _climbWarnAt as Number = 805;
@@ -121,20 +125,64 @@ class RideView extends WatchUi.MapTrackView {
         _drawStrip(dc, w, h);
     }
 
-    //! Stoplight ribbon across the top edge. One glance, no parsing: green is
-    //! clear, amber is a vehicle approaching, red is closing fast -- check your
-    //! mirror. Grey means the radar is not reporting, which is deliberately
-    //! distinct from clear.
+    //! Radar band across the top edge.
+    //!
+    //! Colour alone used to carry all four states, which rule 5 forbids and
+    //! which fails hardest on exactly the pair that matters: on an unlit panel
+    //! DK_GREEN and DK_GRAY sit close in luminance, so "checked, clear" and
+    //! "no sensor reporting" -- the two `docs/core-api.md` works hardest to
+    //! keep apart -- were the two most easily confused on screen.
+    //!
+    //! So height, fill and continuity carry the state and colour reinforces
+    //! it. Desaturate these four and they are still 4px solid, an outlined
+    //! 8px track, an outlined 12px track, and a broken line.
     private function _drawRadarRibbon(dc as Dc, w as Number) as Void {
         var level = _worstThreat();
 
-        var color = Theme.MUTED;
-        if (level == Core.THREAT_NONE)             { color = Theme.CLEAR; }
-        else if (level == Core.THREAT_APPROACHING) { color = Theme.WARN; }
-        else if (level == Core.THREAT_FAST)        { color = Theme.DANGER; }
+        dc.setColor(Theme.PAPER, Theme.PAPER);
+        dc.fillRectangle(0, 0, w, Theme.RADAR_H);
+
+        // Nothing reporting. Broken, not solid -- a dashed line reads as
+        // absence even in greyscale, where a grey bar reads as a state.
+        if (level < 0) {
+            dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(3);
+            var y = Theme.RADAR_H / 2;
+            for (var x = 0; x < w; x += 10) {
+                dc.drawLine(x, y, x + 4, y);
+            }
+            return;
+        }
+
+        // Checked and clear: the quietest thing on the panel, and the state
+        // you are in for hours.
+        if (level == Core.THREAT_NONE) {
+            dc.setColor(Theme.CLEAR, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(0, 4, w, 4);
+            return;
+        }
+
+        var fast = (level == Core.THREAT_FAST);
+        var color = fast ? Theme.DANGER : Theme.WARN;
+        var h = fast ? Theme.RADAR_H : 8;
 
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, 0, w, Theme.RADAR_H);
+        dc.setPenWidth(2);
+        dc.drawRectangle(0, 0, w, h);
+
+        // One mark per vehicle, placed by range: left is far back, right is on
+        // your wheel. The nearer one is drawn wider as well as further right,
+        // so distance survives being read in peripheral vision.
+        var targets = _state.radarTargets();
+        for (var i = 0; i < targets.size(); i += 1) {
+            var t = targets[i];
+            var f = 1.0 - ((t.range / RADAR_RANGE_M).toFloat());
+            if (f < 0.0) { f = 0.0; }
+            if (f > 1.0) { f = 1.0; }
+            var mw = 8 + (8 * f).toNumber();
+            var mx = ((w - mw) * f).toNumber();
+            dc.fillRectangle(mx, 0, mw, h);
+        }
     }
 
     //! Highest threat among all reported vehicles, or -1 when the radar is
@@ -269,20 +317,20 @@ class RideView extends WatchUi.MapTrackView {
         }
 
         dc.setColor(quiet, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(6, top + 10, Theme.F_LABEL, "NEXT TURN",
+        dc.drawText(6, top + 9, Theme.F_LABEL, "NEXT TURN",
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        TurnArrow.draw(dc, 6, top + 18, 30, _state.nextTurnType(), ink);
+        TurnArrow.draw(dc, 6, top + 16, 28, _state.nextTurnType(), ink);
 
         // Distance, then its unit alongside -- same idiom as the speed hero.
         var text = (dist == null) ? "--" : Units.nearValue(dist as Float);
         dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(44, top + 36, Theme.F_MON, text,
+        dc.drawText(44, top + 34, Theme.F_MON, text,
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         var used = 44 + dc.getTextWidthInPixels(text, Theme.F_MON) + 4;
         if (dist != null) {
             dc.setColor(quiet, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(used, top + 40, Theme.F_REF, Units.nearUnit(dist as Float),
+            dc.drawText(used, top + 38, Theme.F_REF, Units.nearUnit(dist as Float),
                         Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
             used += dc.getTextWidthInPixels(Units.nearUnit(dist as Float), Theme.F_REF) + 6;
         }
@@ -293,9 +341,36 @@ class RideView extends WatchUi.MapTrackView {
         var name = _state.nextTurnName();
         if (name != null) {
             dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(w - 6, top + 36, Theme.F_REF, _fit(dc, name as String, w - 6 - used),
+            dc.drawText(w - 6, top + 24, Theme.F_REF, _fit(dc, name as String, w - 6 - used),
                         Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
+
+        _drawThen(dc, w, top, quiet);
+    }
+
+    //! The turn after the next one, on its own quiet line.
+    //!
+    //! "Left, then immediate right" is ordinary on gravel, and a banner that
+    //! shows only the left lets you commit to the junction with half the
+    //! instruction. Deliberately drawn at label weight: it is context for the
+    //! decision you are about to make, not the decision itself, and it must
+    //! never compete with the manoeuvre you are actually at.
+    private function _drawThen(dc as Dc, w as Number, top as Number,
+                               quiet as Graphics.ColorType) as Void {
+        var d = _state.turnAfterNextDistance();
+        var t = _state.turnAfterNextType();
+        if (d == null || t == Core.TURN_NONE) { return; }
+
+        var text = Units.nearValue(d as Float) + " " + Units.nearUnit(d as Float);
+        dc.setColor(quiet, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w - 6, top + 42, Theme.F_LABEL, text,
+                    Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        var tw = dc.getTextWidthInPixels(text, Theme.F_LABEL);
+        TurnArrow.draw(dc, w - 6 - tw - 18, top + 36, 13, t, quiet);
+
+        dc.drawText(w - 6 - tw - 22, top + 42, Theme.F_LABEL, "THEN",
+                    Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! Trim to fit, with an ellipsis. Measured rather than assumed: character
