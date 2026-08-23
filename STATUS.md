@@ -4,13 +4,20 @@ Last updated 2026-08-22. Read this first when picking the project back up.
 
 ## Immediate next action
 
-**A build is staged at `~/Desktop/CleanView.prg` and has not been tested on the
-device.** It fixes the watchdog crash that killed the app when loading a long
-route. Drag it into `Garmin/Apps` with OpenMTP (Garmin Express must be quit
-first) and load the 102 km metric century.
+**Ride it.** Everything works at the bench; nothing has been tested in motion.
 
-Expected: `ROUTE 1/3` → `2/3` → `3/3` → `BUILDING ROUTE` → the real route line,
-`REMAINING / 101.7`, and a live turn banner with street names.
+Do a short there-and-back first and confirm the FIT saves, reaches Garmin
+Connect and forwards to Strava, *before* trusting it with a ride you care about.
+The recording lifecycle has never recorded a real ride.
+
+Then watch for, in rough order of how likely they are to disappoint:
+
+- GPS quality against the route line, and whether off-course fires sensibly
+- The turn banner at an actual junction — is 500 m the right lead, is the arrow
+  readable at speed
+- Varia radar with the real sensor; SRAM AXS gear index with the real groupset
+- Battery drain over hours, since map rendering is not free
+- Whether the climb strip's segmentation matches what the road actually does
 
 If it crashes, pull the log — it names the exact file and line:
 
@@ -24,6 +31,9 @@ Verified on the physical Edge 540 unless noted.
 
 - **Map** — Garmin cartography renders on device. This was the biggest risk of
   the device-app architecture and it is retired.
+- **A real 102 km route loads on device**: downloaded in chunks, decoded, built
+  and rendered, with the cue sheet driving the turn banner. This exercises the
+  entire pipeline and was the last bench milestone.
 - Route polyline, metric strip, climb strip, radar ribbon, recording state.
 - **Route ingestion end to end**: Cloudflare Worker → RideWithGPS → simplified,
   turn-mapped, base64 chunks → device decode. Verified against a live account;
@@ -32,8 +42,10 @@ Verified on the physical Edge 540 unless noted.
 
 ## What is built but unproven
 
-- Loading a **long** route on device (the staged build).
-- Turn banner driven by real cues.
+Everything remaining is a question only a moving bike answers.
+
+- Anything in motion: GPS quality, off-course behaviour, the turn banner at a
+  real junction.
 - Varia radar with a real sensor; SRAM AXS gear index with the real groupset.
 - FIT save → Garmin Connect → Strava.
 - Battery drain over a multi-hour ride.
