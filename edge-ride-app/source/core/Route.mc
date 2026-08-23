@@ -82,6 +82,27 @@ module Core {
         //! full scan runs instead. Metres.
         private var _rescanThreshold as Float = 150.0;
 
+        //! Geometry alone cannot resolve an out-and-back. Its start and finish
+        //! vertices are metres apart, so on a first fix a few metres of GPS
+        //! noise decides whether you match segment 0 or segment n-2 -- and
+        //! matching the finish reports the route as already complete, at the
+        //! start line, with no turns left. Two constraints sit on top of the
+        //! nearest-point search to stop that.
+
+        //! On a first fix there is no prior index to reason from, so among
+        //! distinct local minima within this band of the best match, prefer the
+        //! earliest. A route starts at its start. Metres.
+        private var _firstFixBandM as Float = 15.0;
+
+        //! A full rescan may not move progress along the route further than
+        //! this in one update, unless the new match is dramatically closer. At
+        //! 1 Hz this is far more than any rider covers; what it rejects is the
+        //! opposing leg of an out-and-back, which sits twice the distance to
+        //! the turnaround away. Holding the old index and reporting a large
+        //! off-course distance is far more useful than being 0 m off the wrong
+        //! leg. Metres.
+        private var _maxJumpM as Float = 250.0;
+
         public function initialize(options as Dictionary or Null) {
             _climbs = new ClimbProfile(options);
             if (options != null) {
@@ -99,6 +120,12 @@ module Core {
                 }
                 if (options.hasKey(:windowMargin)) {
                     _windowMargin = (options[:windowMargin] as Numeric).toNumber();
+                }
+                if (options.hasKey(:firstFixBandM)) {
+                    _firstFixBandM = (options[:firstFixBandM] as Numeric).toFloat();
+                }
+                if (options.hasKey(:maxJumpM)) {
+                    _maxJumpM = (options[:maxJumpM] as Numeric).toFloat();
                 }
             }
         }
@@ -402,23 +429,138 @@ module Core {
             }
 
             var found = false;
+
+            // The local result, kept so a rejected rescan has somewhere to fall
+            // back to. It is the current position projected near the previous
+            // match, so restoring it reports a real distance, not a stale one.
+            var haveLocal = false;
+            var lIdx = -1;
+            var lT = 0.0d;
+            var lDist = null as Float or Null;
+            var lLat = 0.0d;
+            var lLon = 0.0d;
+
             if (_nearIdx >= 0) {
                 var from = _nearIdx - _searchBack;
                 var to = _nearIdx + _searchAhead;
                 if (from < 0) { from = 0; }
                 if (to > n - 2) { to = n - 2; }
                 found = scanSegments(latP, lonP, from, to);
-                if (found && _nearDist != null && (_nearDist as Float) > _rescanThreshold) {
-                    // Local search lost it -- fall back to the whole route.
-                    found = false;
+                if (found) {
+                    haveLocal = true;
+                    lIdx = _nearIdx;
+                    lT = _nearT;
+                    lDist = _nearDist;
+                    lLat = _nearLat;
+                    lLon = _nearLon;
+                    if (_nearDist != null && (_nearDist as Float) > _rescanThreshold) {
+                        // Local search lost it -- fall back to the whole route.
+                        found = false;
+                    }
                 }
             }
-            if (!found) {
-                scanSegments(latP, lonP, 0, n - 2);
+
+            if (!found && scanSegments(latP, lonP, 0, n - 2)) {
+                if (haveLocal) {
+                    if (!acceptRescan(lIdx, lT, lDist)) {
+                        _nearIdx = lIdx;
+                        _nearT = lT;
+                        _nearDist = lDist;
+                        _nearLat = lLat;
+                        _nearLon = lLon;
+                    }
+                } else {
+                    // No prior index: nothing constrains the match but geometry.
+                    preferEarliestTiedMinimum(latP, lonP, 0, n - 2);
+                }
             }
 
             _hasFix = true;
             maybeRepage(_nearIdx);
+        }
+
+        //! Break a first-fix tie toward the start of the route.
+        //!
+        //! Only genuine *local* minima of the distance-to-route function count.
+        //! A plain "earliest within a band" rule would also grab the segment a
+        //! few before the true match whenever the rider is simply off to one
+        //! side of a straight, since those distances differ by very little --
+        //! and that is not an ambiguity, it is one minimum approached
+        //! gradually. Two legs of an out-and-back give two distinct minima,
+        //! which is the case worth resolving, and it resolves toward the start.
+        private function preferEarliestTiedMinimum(
+            latP as Double, lonP as Double, from as Number, to as Number
+        ) as Void {
+            if (_firstFixBandM <= 0.0 || _nearDist == null || _nearIdx <= from) {
+                return;
+            }
+            var limit = (_nearDist as Float) + _firstFixBandM;
+            var last = _nearIdx;
+            var dPrev = null as Float or Null;
+            var dCur = segmentDistance(latP, lonP, from);
+
+            for (var i = from; i < last && i < to; i++) {
+                var dNext = segmentDistance(latP, lonP, i + 1);
+                var falling = (dPrev == null) || (dCur <= (dPrev as Float));
+                if (falling && dCur <= dNext && dCur <= limit) {
+                    adoptSegment(latP, lonP, i);
+                    return;
+                }
+                dPrev = dCur;
+                dCur = dNext;
+            }
+        }
+
+        //! Distance from the rider to segment `i`, without disturbing the match.
+        private function segmentDistance(
+            latP as Double, lonP as Double, i as Number
+        ) as Float {
+            var t = geoSegmentProjection(
+                latP, lonP, _lat[i], _lon[i], _lat[i + 1], _lon[i + 1], _refLat
+            );
+            var cLat = _lat[i] + (_lat[i + 1] - _lat[i]) * t;
+            var cLon = _lon[i] + (_lon[i + 1] - _lon[i]) * t;
+            return geoDistance(latP, lonP, cLat, cLon);
+        }
+
+        private function adoptSegment(
+            latP as Double, lonP as Double, i as Number
+        ) as Void {
+            var t = geoSegmentProjection(
+                latP, lonP, _lat[i], _lon[i], _lat[i + 1], _lon[i + 1], _refLat
+            );
+            _nearIdx = i;
+            _nearT = t;
+            _nearLat = _lat[i] + (_lat[i + 1] - _lat[i]) * t;
+            _nearLon = _lon[i] + (_lon[i + 1] - _lon[i]) * t;
+            _nearDist = geoDistance(latP, lonP, _nearLat, _nearLon);
+        }
+
+        //! Should the full-rescan result that currently sits in the near-fields
+        //! replace the local one it was run instead of?
+        //!
+        //! Only if it does not teleport the rider along the route. The one case
+        //! this exists for is the opposing leg of an out-and-back, which is
+        //! geometrically nearer than the leg you are on for a stretch either
+        //! side of the turnaround -- and, once matched, stays matched, because
+        //! the local search then tracks it happily.
+        private function acceptRescan(
+            prevIdx as Number, prevT as Double, prevDist as Float or Null
+        ) as Boolean {
+            if (prevDist == null || prevIdx < 0) { return true; }
+
+            // Dramatically closer is a genuine relocation, not a mismatch.
+            if (_nearDist != null && (_nearDist as Float) * 10.0 < (prevDist as Float)) {
+                return true;
+            }
+
+            var before = travelledAt(prevIdx, prevT);
+            var after = travelledAt(_nearIdx, _nearT);
+            if (before == null || after == null) { return true; }
+
+            var jump = (after as Float) - (before as Float);
+            if (jump < 0.0) { jump = -jump; }
+            return jump <= _maxJumpM;
         }
 
         //! Scan segments [from, to] inclusive of segment starts, recording the
@@ -485,10 +627,18 @@ module Core {
         //! it does not drift with GPS noise and does not move while stopped,
         //! which is what the climb model needs to index the elevation profile.
         public function distanceTravelled() as Float or Null {
-            if (!_hasFix || _nearIdx < 0 || _cum.size() == 0) { return null; }
-            var travelled = _cum[_nearIdx];
-            if (_nearIdx + 1 < _cum.size()) {
-                travelled += (_cum[_nearIdx + 1] - _cum[_nearIdx]) * _nearT;
+            if (!_hasFix) { return null; }
+            return travelledAt(_nearIdx, _nearT);
+        }
+
+        //! Progress along the route for an arbitrary segment index and fraction,
+        //! independent of the current match. Used to compare a candidate match
+        //! against the one it would replace.
+        private function travelledAt(idx as Number, t as Double) as Float or Null {
+            if (idx < 0 || _cum.size() == 0) { return null; }
+            var travelled = _cum[idx];
+            if (idx + 1 < _cum.size()) {
+                travelled += (_cum[idx + 1] - _cum[idx]) * t;
             }
             return travelled.toFloat();
         }

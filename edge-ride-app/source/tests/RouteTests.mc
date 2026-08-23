@@ -292,3 +292,80 @@ function route_offRouteDistanceIsPerpendicular(logger as Test.Logger) as Boolean
     );
     return true;
 }
+
+
+//! The failure this exists for: on an out-and-back the finish vertex sits a
+//! couple of metres from the start, so an unconstrained nearest-point search
+//! can match the *end* of the route on the first fix -- reporting the ride as
+//! already complete, at the start line, with no turns left.
+(:test)
+function route_firstFixPrefersTheStartOfAnOutAndBack(logger as Test.Logger) as Boolean {
+    var r = new Core.Route({:tolerance => 0.0, :decimate => false, :windowSize => 100});
+    r.loadFlat(fixtureOutAndBack(200, 0.00002d));
+    var total = r.totalDistance();
+
+    // Standing at the trailhead, dithering between the two legs.
+    r.locate(FIX_LAT0, FIX_LON0 + 0.00001d);
+
+    logger.debug("first-fix index = " + r.nearestIndex()
+                 + ", remaining = " + r.distanceRemaining() + " of " + total);
+    Test.assertMessage(
+        r.nearestIndex() <= 1,
+        "a route starts at its start, got index " + r.nearestIndex()
+    );
+    Test.assertMessage(
+        approx(r.distanceRemaining(), total, 50.0),
+        "the whole route is still ahead, got " + r.distanceRemaining()
+    );
+    return true;
+}
+
+//! Mid-ride, the same ambiguity is worse: a rescan that snaps to the opposing
+//! leg is sticky, because the local search then tracks the wrong leg happily.
+//! A rescan may not teleport the rider along the route.
+(:test)
+function route_rescanWillNotTeleportToTheOpposingLeg(logger as Test.Logger) as Boolean {
+    var r = new Core.Route({:tolerance => 0.0, :decimate => false, :windowSize => 100});
+    r.loadFlat(fixtureOutAndBack(200, 0.00002d));
+
+    // Established on the outbound leg.
+    r.locate(fixtureLatAt(50), FIX_LON0);
+    var before = r.distanceTravelled();
+    Test.assertMessage(r.nearestIndex() <= 51, "established outbound");
+
+    // Now well off the line, and marginally nearer the return leg than the one
+    // we are actually on -- far enough out that the local search gives up.
+    r.locate(fixtureLatAt(50), FIX_LON0 + 0.0026d);
+    var after = r.distanceTravelled();
+
+    logger.debug("index " + r.nearestIndex() + ", travelled "
+                 + before + " -> " + after);
+    Test.assertMessage(
+        r.nearestIndex() <= 60,
+        "must hold the outbound leg, got index " + r.nearestIndex()
+    );
+    Test.assertMessage(
+        approx(after, before, 250.0),
+        "progress must not jump, went " + before + " -> " + after
+    );
+    return true;
+}
+
+//! The guard must not block a genuine relocation. A rider who restarts the app
+//! 5 km along, or whose fix was wildly wrong, has to be found.
+(:test)
+function route_rescanStillAcceptsADramaticallyCloserMatch(logger as Test.Logger) as Boolean {
+    var r = new Core.Route({:tolerance => 0.0, :decimate => false, :windowSize => 100});
+    r.loadFlat(fixtureStraight(500));
+
+    r.locate(fixtureLatAt(5), FIX_LON0);
+    r.locate(fixtureLatAt(450), FIX_LON0);
+
+    logger.debug("relocated to index " + r.nearestIndex());
+    Test.assertMessage(
+        r.nearestIndex() >= 448 && r.nearestIndex() <= 450,
+        "a far but exact match must still win, got " + r.nearestIndex()
+    );
+    Test.assertMessage(approx(r.distanceToRoute(), 0.0, 0.5), "and it is on the line");
+    return true;
+}
