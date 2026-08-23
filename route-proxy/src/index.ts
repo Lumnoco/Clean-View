@@ -3,6 +3,9 @@ import { simplifyIndices, withDistances, cumulative, remapDistance } from "./geo
 import { encodePoints, toBase64, POINT_BYTES } from "./encode";
 import { getRoute, listRoutes, HttpError } from "./rwgps";
 import { edgeCache, memoStore, type Prepared } from "./cache";
+import {
+  accountFingerprint, hasRwgpsAuth, rwgpsAuth, secretsMatch, type RwgpsAuth,
+} from "./auth";
 import type { Cue } from "./rwgps";
 import type { Point } from "./geo";
 
@@ -35,27 +38,33 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   const url = new URL(request.url);
 
   // Shared secret, so the worker is not an open proxy onto someone's account.
-  // Constant-time-ish: the token is short and this is not a high-value target,
-  // but avoid leaking length through early exit.
+  // A separate concern from the RideWithGPS credential below, and unchanged by
+  // it: this says the request came from our app, not who it speaks for.
   const given = request.headers.get("x-proxy-token") ?? url.searchParams.get("token") ?? "";
-  if (!env.PROXY_TOKEN || given !== env.PROXY_TOKEN) {
+  if (!(await secretsMatch(given, env.PROXY_TOKEN))) {
     return json({ error: "unauthorized" }, 401);
+  }
+
+  // Per request where the caller sent one, the Worker's own otherwise.
+  const auth = rwgpsAuth(request, env);
+  if (!hasRwgpsAuth(auth)) {
+    return json({ error: "no RideWithGPS credential" }, 401);
   }
 
   const parts = url.pathname.split("/").filter(Boolean);
 
   if (parts[0] === "routes" && parts.length === 1) {
     const limit = Math.min(parseInt(url.searchParams.get("limit") ?? "20", 10) || 20, 50);
-    return json({ routes: await listRoutes(env, limit) });
+    return json({ routes: await listRoutes(auth, limit) });
   }
 
   if (parts[0] === "route" && parts[1]) {
     const id = parseInt(parts[1], 10);
     if (!Number.isFinite(id)) return json({ error: "bad route id" }, 400);
 
-    if (parts[2] === "meta") return meta(env, id, ctx);
+    if (parts[2] === "meta") return meta(auth, env, id, ctx);
     if (parts[2] === "points" && parts[3] !== undefined) {
-      return points(env, id, parseInt(parts[3], 10), ctx);
+      return points(auth, env, id, parseInt(parts[3], 10), ctx);
     }
   }
 
@@ -106,10 +115,14 @@ const memo = memoStore();
  * failed chunk aborts the download, loses the whole route rather than one
  * chunk. Smaller chunks make the ratio worse, not better.
  */
-async function prepare(env: Env, id: number, ctx?: ExecutionContext): Promise<Prepared> {
-  // Keyed on tolerance too: changing the binding must not serve geometry
-  // simplified under the old one.
-  const key = `${id}:${tolerance(env)}`;
+async function prepare(
+  auth: RwgpsAuth, env: Env, id: number, ctx?: ExecutionContext,
+): Promise<Prepared> {
+  // Keyed on the credential as well as the route: a route id means nothing
+  // without an account, and two people must never share a cache entry. Keyed
+  // on tolerance too, so changing the binding cannot serve geometry simplified
+  // under the old one.
+  const key = `${await accountFingerprint(auth)}:${id}:${tolerance(env)}`;
 
   const mine = await memo.get(key);
   if (mine) return mine;
@@ -121,7 +134,7 @@ async function prepare(env: Env, id: number, ctx?: ExecutionContext): Promise<Pr
     return shared;
   }
 
-  const detail = await getRoute(env, id);
+  const detail = await getRoute(auth, id);
 
   // Distances are recomputed after simplification rather than carried over, so
   // they always describe the geometry we actually send.
@@ -148,8 +161,10 @@ async function prepare(env: Env, id: number, ctx?: ExecutionContext): Promise<Pr
   return prepared;
 }
 
-async function meta(env: Env, id: number, ctx?: ExecutionContext): Promise<Response> {
-  const prepared = await prepare(env, id, ctx);
+async function meta(
+  auth: RwgpsAuth, env: Env, id: number, ctx?: ExecutionContext,
+): Promise<Response> {
+  const prepared = await prepare(auth, env, id, ctx);
   const points = prepared.points;
 
   const chunkPoints = chunkSize(env);
@@ -204,11 +219,11 @@ function usableFrame(points: Point[]): number[] | null {
 }
 
 async function points(
-  env: Env, id: number, n: number, ctx?: ExecutionContext,
+  auth: RwgpsAuth, env: Env, id: number, n: number, ctx?: ExecutionContext,
 ): Promise<Response> {
   if (!Number.isFinite(n) || n < 0) return json({ error: "bad chunk" }, 400);
 
-  const { points } = await prepare(env, id, ctx);
+  const { points } = await prepare(auth, env, id, ctx);
   const chunkPoints = chunkSize(env);
   const start = n * chunkPoints;
   if (start >= points.length) return json({ error: "chunk out of range" }, 404);
@@ -221,9 +236,11 @@ async function points(
     status: 200,
     headers: {
       "content-type": "text/plain; charset=utf-8",
-      // Advisory only. A workers.dev response is not edge-cached by default,
-      // so this saves nothing upstream; prepare() is what does that.
-      "cache-control": "public, max-age=3600",
+      // Advisory, and deliberately private. A workers.dev response is not
+      // edge-cached by default, so this saves nothing upstream -- prepare() is
+      // what does that -- and the body depends on which account asked, so no
+      // shared cache should ever hand it to a different rider.
+      "cache-control": "private, max-age=3600",
     },
   });
 }

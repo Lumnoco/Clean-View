@@ -48,6 +48,18 @@ function stubUpstream(body: unknown) {
   return calls;
 }
 
+/** As above, but keeping the headers the Worker sent upstream. */
+function stubUpstreamHeaders(body: unknown) {
+  const sent: Array<Record<string, string>> = [];
+  vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(Object.fromEntries(new Headers(init?.headers).entries()));
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    });
+  }));
+  return sent;
+}
+
 const ctx = { waitUntil: (_p: Promise<unknown>) => {}, passThroughOnException: () => {} };
 
 const ask = (path: string, e: Env = env(), headers: Record<string, string> = {}) =>
@@ -176,5 +188,52 @@ describe("the shared secret", () => {
       ctx as unknown as ExecutionContext,
     );
     expect(res.status).toBe(200);
+  });
+});
+
+describe("the RideWithGPS credential", () => {
+  it("uses the Worker's own when the caller sends none", async () => {
+    // The sideloaded app on the Edge sends nothing but the proxy token.
+    const sent = stubUpstreamHeaders(rwgpsRoute(7100, 50));
+    expect((await ask("/route/7100/meta")).status).toBe(200);
+    expect(sent[0]!["x-rwgps-auth-token"]).toBe("token");
+    expect(sent[0]!["x-rwgps-api-key"]).toBe("key");
+  });
+
+  it("passes a per-request token straight through", async () => {
+    const sent = stubUpstreamHeaders(rwgpsRoute(7101, 50));
+    const res = await ask("/route/7101/meta", env(), {
+      "x-rwgps-auth-token": "riders-own-token",
+    });
+    expect(res.status).toBe(200);
+    expect(sent[0]!["x-rwgps-auth-token"]).toBe("riders-own-token");
+  });
+
+  it("never serves one account's route to another from cache", async () => {
+    // The leak caching would otherwise introduce the moment a second token
+    // arrives: same route id, different person, same cache entry.
+    const calls = stubUpstream(rwgpsRoute(7102, 300));
+
+    await ask("/route/7102/meta", env(), { "x-rwgps-auth-token": "rider-a" });
+    await ask("/route/7102/meta", env(), { "x-rwgps-auth-token": "rider-b" });
+    expect(calls.length).toBe(2);
+
+    await ask("/route/7102/meta", env(), { "x-rwgps-auth-token": "rider-a" });
+    expect(calls.length).toBe(2);
+  });
+
+  it("refuses when the Worker holds no credential and none was sent", async () => {
+    const calls = stubUpstream(rwgpsRoute(7103, 50));
+    const bare = env({ RWGPS_API_KEY: "", RWGPS_AUTH_TOKEN: "" });
+    const res = await ask("/route/7103/meta", bare);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "no RideWithGPS credential" });
+    expect(calls.length).toBe(0);
+  });
+
+  it("carries the credential to the route list as well", async () => {
+    const sent = stubUpstreamHeaders({ routes: [] });
+    await ask("/routes", env(), { "x-rwgps-auth-token": "rider-c" });
+    expect(sent[0]!["x-rwgps-auth-token"]).toBe("rider-c");
   });
 });
