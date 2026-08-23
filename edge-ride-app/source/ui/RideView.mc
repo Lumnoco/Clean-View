@@ -437,7 +437,11 @@ class RideView extends WatchUi.MapTrackView {
 
         // The dart sits in the turn arrow's column and is drawn larger than it,
         // because here there is no label above it to share the space with.
-        _bearingArm(dc, 20, top + 26, 40, b as Float);
+        // Centred at 22 with a half-height of 18, so the shape stays inside
+        // the arrow column at every rotation: at cx 20 with h 20 it reached
+        // x = 0 exactly and clipped against the screen edge -- seen rendering
+        // it, not derived.
+        _bearingArm(dc, 22, top + 26, 36, b as Float);
     }
 
     //! A dart pointing along an absolute compass bearing, north up, centred on
@@ -452,7 +456,15 @@ class RideView extends WatchUi.MapTrackView {
 
         // Tip, right barb, tail notch, left barb, in a north-up frame whose y
         // grows downward as the screen's does.
-        var pts = [[0.0, -h], [h * 0.66, h * 0.72], [0.0, h * 0.30], [-h * 0.66, h * 0.72]];
+        //
+        // The barbs are deliberately much closer in than the tip. They used to
+        // sit at 0.66h across and 0.72h back -- 0.98h from the centre against
+        // the tip's 1.0h -- and a shape with three spikes of equal length does
+        // not point anywhere: rendered, it read as a trefoil, and at an oblique
+        // bearing you could not tell which spike was the front. At 0.45h and
+        // 0.55h the tip is 40% longer than either barb and the direction is
+        // unambiguous at a glance, which is the entire job of this thing.
+        var pts = [[0.0, -h], [h * 0.45, h * 0.55], [0.0, h * 0.12], [-h * 0.45, h * 0.55]];
         var out = [[0, 0], [0, 0], [0, 0], [0, 0]];
         for (var i = 0; i < 4; i += 1) {
             var px = pts[i][0];
