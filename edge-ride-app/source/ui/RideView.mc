@@ -479,24 +479,55 @@ class RideView extends WatchUi.MapTrackView {
         dc.setPenWidth(2);
         dc.drawLine(0, railRule, w, railRule);
         dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(left, railY, Theme.F_REF, _rail(info),
+        dc.drawText(left, railY, Theme.F_REF, _rail(dc, info, w - left - 4),
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    //! Everything time-shaped, on one line. With a route: how much further, and
-    //! when you finish. Without one: how long you have been out. The wall clock
-    //! is always last -- it is the one genuinely ambient value on the panel.
-    private function _rail(info as Activity.Info or Null) as String {
-        var out = "";
+    //! Everything time-shaped, on one line. With a route: how much further,
+    //! and when you finish. Without one: how long you have been out. The wall
+    //! clock is always last -- it is the one genuinely ambient value here.
+    //!
+    //! Built as a ladder of progressively shorter forms rather than one string,
+    //! because at 246 px the full version does not fit and a clipped line
+    //! silently loses whatever sits at the right end. Dropping a word is
+    //! honest; running off the edge is not.
+    private function _rail(dc as Dc, info as Activity.Info or Null,
+                           avail as Number) as String {
+        var clock = _clock();
         var rem = _state.distanceRemaining();
-        if (rem != null) {
-            out += Units.long(rem as Float) + " " + Units.longLabel() + " TO GO · ARRIVE "
-                 + _eta() + " · ";
-        } else {
+
+        if (rem == null) {
             var el = _elapsed(info);
-            if (el != null) { out += (el as String) + " ELAPSED · "; }
+            if (el == null) { return clock; }
+            return _widest(dc, avail, [
+                (el as String) + " ELAPSED · " + clock,
+                (el as String) + " · " + clock,
+                clock
+            ] as Array<String>);
         }
-        return out + _clock();
+
+        var d = Units.long(rem as Float);
+        var u = Units.longLabel();
+        var eta = _eta();
+        return _widest(dc, avail, [
+            d + " " + u + " TO GO · ARRIVE " + eta + " · " + clock,
+            d + " " + u + " TO GO · ETA " + eta + " · " + clock,
+            d + " TO GO · ETA " + eta + " · " + clock,
+            d + " TO GO · " + eta,
+            d + " TO GO"
+        ] as Array<String>);
+    }
+
+    //! First candidate that fits, in the order given. The last is returned
+    //! whether it fits or not -- by then there is nothing left to drop.
+    private function _widest(dc as Dc, avail as Number,
+                             options as Array<String>) as String {
+        for (var i = 0; i < options.size() - 1; i += 1) {
+            if (dc.getTextWidthInPixels(options[i], Theme.F_REF) <= avail) {
+                return options[i];
+            }
+        }
+        return options[options.size() - 1];
     }
 
     private function _elapsed(info as Activity.Info or Null) as String or Null {
