@@ -82,9 +82,16 @@ function rideState_updateSurvivesMissingPosition(logger as Test.Logger) as Boole
     s.loadRoute(fixtureStraight(50), {:tolerance => 0.0});
     s.updateFrom(null, null, null);
     Test.assertMessage(s.hasRoute(), "the route is loaded");
-    Test.assertMessage(s.distanceRemaining() == null, "but there is no position to measure from");
-    Test.assertMessage(s.offCourseDistance() == null, "nor an off-course distance");
+
+    // Distance is the exception: the route's own length is known without a fix,
+    // and all of it remains. See rideState_reportsTheWholeRouteBeforeTheFirstFix.
+    Test.assertEqualMessage(s.distanceRemaining(), s.routeTotalDistance(),
+                            "the whole route remains before the first fix");
+
+    // Everything that genuinely needs a position still reports nothing.
+    Test.assertMessage(s.offCourseDistance() == null, "no off-course distance without a position");
     Test.assertMessage(!s.isOffCourse(), "and no alert on a route we cannot locate against");
+    Test.assertMessage(s.secondsRemaining() == null, "nor an arrival time");
     return true;
 }
 
@@ -154,5 +161,46 @@ function rideState_windowVersionDrivesPolylineRebuilds(logger as Test.Logger) as
     logger.debug("polyline rebuilds over a 400 point route: " + bumps);
     Test.assertMessage(bumps > 0, "the window must page at least once over 400 points");
     Test.assertMessage(bumps < 20, "but must not rebuild constantly, got " + bumps);
+    return true;
+}
+
+//! Loading a route and then staring at "--" was the first thing a real ride
+//! showed. Before the first fix the answer is known exactly: all of it.
+(:test)
+function rideState_reportsTheWholeRouteBeforeTheFirstFix(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(false);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+
+    var total = s.routeTotalDistance();
+    Test.assertMessage(total != null, "a loaded route knows its own length");
+    logger.debug("before any fix, remaining = " + s.distanceRemaining());
+    Test.assertEqualMessage(s.distanceRemaining(), total,
+                            "before the first fix, all of the route remains");
+
+    // A tick with no position must not change that.
+    s.updateFrom(null, null, null);
+    Test.assertEqualMessage(s.distanceRemaining(), total, "and a tick without a fix holds it");
+    return true;
+}
+
+//! The opposite case, and the reason the two are distinguished: once you are
+//! 20 km in, losing the fix must not jump the number back to the full route.
+(:test)
+function rideState_lostFixDoesNotResetTheDistance(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(false);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+
+    // Ride to the middle.
+    s.updateFrom(fixtureLatAt(100), FIX_LON0, 8.0);
+    var midway = s.distanceRemaining();
+    Test.assertMessage(midway != null, "a fix gives a real answer");
+    Test.assertMessage((midway as Float) < (s.routeTotalDistance() as Float),
+                       "and it is less than the whole route");
+
+    // Now lose it.
+    s.updateFrom(null, null, 8.0);
+    logger.debug("after losing the fix, remaining = " + s.distanceRemaining());
+    Test.assertMessage(s.distanceRemaining() == null,
+                       "a lost fix reports nothing, never the full route again");
     return true;
 }

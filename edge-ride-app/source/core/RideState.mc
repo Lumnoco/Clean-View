@@ -61,6 +61,11 @@ module Core {
         private var _radar as Radar or Null = null;
         private var _cueSheet as CueSheet or Null = null;
 
+        //! True once the rider has been located on the route at least once.
+        //! Distinguishes "not started yet" from "lost the fix", which want
+        //! opposite answers from distanceRemaining().
+        private var _everLocated as Boolean = false;
+
         // Climb state, all refreshed by update() from the route's profile.
         private var _inClimb as Boolean = false;
         private var _currentGrade as Float or Null = null;
@@ -134,6 +139,7 @@ module Core {
 
         private function afterLoad() as Void {
             _offCourse.reset();
+            _everLocated = false;
             _distanceRemaining = null;
             _secondsRemaining = null;
             _offCourseDistance = null;
@@ -157,6 +163,7 @@ module Core {
         public function setRoute(route as Route) as Void {
             _route = route;
             _offCourse.reset();
+            _everLocated = false;
             clearClimbState();
         }
 
@@ -206,6 +213,7 @@ module Core {
             if (_route.isLoaded() && lat != null && lon != null) {
                 _route.locate(lat as Double, lon as Double);
                 _distanceRemaining = _route.distanceRemaining();
+                if (_distanceRemaining != null) { _everLocated = true; }
                 _offCourseDistance = _route.distanceToRoute();
                 _bearingToRoute = _route.bearingToRoute(lat as Double, lon as Double);
                 updateClimbs(_route.distanceTravelled());
@@ -254,8 +262,20 @@ module Core {
             return _route.windowVersion();
         }
 
+        //! Metres to the end of the route.
+        //!
+        //! Before the first fix this is the whole route, which is not a guess:
+        //! a route you have not started has all of itself remaining, and the
+        //! number comes from the route's own geometry. Showing "--" there was
+        //! worse than useless -- you load a 100 km route and the one number you
+        //! want confirmed is missing.
+        //!
+        //! Losing the fix later is a different thing entirely and still reports
+        //! null. Jumping from 20 km left back to 100 would be a lie, and the
+        //! kind that is believed.
         public function distanceRemaining() as Float or Null {
             if (_distanceRemaining != null) { return _distanceRemaining; }
+            if (_route.isLoaded() && !_everLocated) { return _route.totalDistance(); }
             return (_demo && !_route.isLoaded()) ? 38400.0 : null;
         }
 
