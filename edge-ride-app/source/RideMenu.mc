@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
@@ -25,6 +26,10 @@ class RideMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :save) {
             _recorder.save();
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+
+        } else if (id == :loadRoute) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            RideMenu.openRoutePicker();
 
         } else if (id == :discard) {
             WatchUi.pushView(
@@ -56,11 +61,30 @@ class DiscardDelegate extends WatchUi.ConfirmationDelegate {
 }
 
 module RideMenu {
-    function build() as WatchUi.Menu2 {
+
+    //! The picker is reachable here and nowhere else. It used to appear on its
+    //! own the moment the route list came back, which put a menu under a thumb
+    //! reaching for START and, once dismissed, could not be reopened at all.
+    function build(routesReady as Boolean) as WatchUi.Menu2 {
         var menu = new WatchUi.Menu2({:title => "Ride"});
+        if (routesReady) {
+            menu.addItem(new WatchUi.MenuItem("Load route", null, :loadRoute, {}));
+        }
         menu.addItem(new WatchUi.MenuItem("Add lap", null, :lap, {}));
         menu.addItem(new WatchUi.MenuItem("Save ride", null, :save, {}));
         menu.addItem(new WatchUi.MenuItem("Discard ride", null, :discard, {}));
         return menu;
+    }
+
+    //! Monkey C has no interface keyword, so the delegate reaches the app
+    //! through Application.getApp() rather than holding a typed reference.
+    function routesReady() as Boolean {
+        var app = Application.getApp();
+        return (app instanceof RideApp) && (app as RideApp).hasRoutes();
+    }
+
+    function openRoutePicker() as Void {
+        var app = Application.getApp();
+        if (app instanceof RideApp) { (app as RideApp).showRoutePicker(); }
     }
 }

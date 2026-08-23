@@ -9,6 +9,7 @@ class RideApp extends Application.AppBase {
 
     private var _state as Core.RideState or Null;
     private var _recorder as RideRecorder or Null;
+    private var _routes as Array or Null = null;
     private var _alerts as Alerts or Null;
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
@@ -139,8 +140,28 @@ class RideApp extends Application.AppBase {
             (_view as RideView).setStatus("NO ROUTES");
             return;
         }
-        (_view as RideView).setStatus(null);
-        WatchUi.pushView(RoutePicker.build(routes as Array),
+        // Hold the list; do NOT show it. The list arriving is not something the
+        // rider did -- it lands a second or two after launch, over BLE, at a
+        // moment nothing predicts. Pushing a menu on top of the ride screen
+        // then puts it under a thumb already reaching for START, and a press
+        // meant for the ride lands on a menu row instead.
+        //
+        // Riding with no route is a normal ride. The ride screen is home in
+        // every case, and loading a route is a menu action.
+        _routes = routes as Array;
+        (_view as RideView).setStatus("ROUTES READY");
+    }
+
+    public function hasRoutes() as Boolean {
+        return _routes != null;
+    }
+
+    //! Open the picker, because the rider asked for it. This is the only path
+    //! that shows it, and it stays available for the whole session rather than
+    //! exactly once.
+    public function showRoutePicker() as Void {
+        if (_routes == null) { return; }
+        WatchUi.pushView(RoutePicker.build(_routes as Array),
                          new RoutePickerDelegate(method(:onRoutePicked)),
                          WatchUi.SLIDE_UP);
     }
@@ -244,7 +265,7 @@ class RideDelegate extends WatchUi.BehaviorDelegate {
     }
 
     public function onMenu() as Boolean {
-        WatchUi.pushView(RideMenu.build(), new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
+        WatchUi.pushView(RideMenu.build(RideMenu.routesReady()), new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
         return true;
     }
 
