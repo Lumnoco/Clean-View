@@ -197,6 +197,17 @@ class Alerts {
     //! interval doubles, so a long detour cannot turn into nagging: riding 3 km
     //! off course costs about seven tones in total, not three thousand.
     private function _checkOffCourse(off as Boolean, distance as Float or Null) as Void {
+        // A null distance means we do not know where the route is -- no fix, or
+        // no route -- and "unknown" is not "on course". Core clears its
+        // off-course flag on a null, correctly, because it cannot claim a
+        // distance it does not have; but reading that cleared flag as a
+        // *transition* would play the back-on-course chime at a rider who has
+        // just lost GPS while lost. Being on the route can only ever be proven
+        // by a real distance, so hold the alert state until one arrives.
+        if (distance == null && !off) {
+            return;
+        }
+
         if (!off) {
             if (_offCourse && _offCourseEnabled) {
                 _fire(EVENT_BACK_ON_COURSE, Attention.TONE_START);

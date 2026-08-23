@@ -137,3 +137,34 @@ function offCourse_degenerateThresholdsAreCorrected(logger as Test.Logger) as Bo
     Test.assertMessage(!oc.isOffCourse(), "5 m does clear it");
     return true;
 }
+
+
+//! The contract Alerts depends on, pinned end to end.
+//!
+//! `Alerts` suppresses the back-on-course chime on a null distance, and that is
+//! only correct if core really does report (off = false, distance = null) when
+//! the fix drops while off course -- not (true, null). An alert test alone
+//! cannot prove that; this drives the real path through RideState.
+(:test)
+function offCourse_lostFixReportsNotOffWithNoDistance(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(true);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+
+    // Well off the line, for long enough to trip the hysteresis.
+    for (var i = 0; i < 6; i++) {
+        s.updateFrom(fixtureLatAt(50), FIX_LON0 + 0.001d, 8.0);
+    }
+    Test.assertMessage(s.isOffCourse(), "should be off course after a run of far samples");
+    Test.assertMessage(s.offCourseDistance() != null, "with a distance to show");
+
+    // Fix drops.
+    s.updateFrom(null, null, 8.0);
+    logger.debug("after dropout: off = " + s.isOffCourse()
+                 + ", distance = " + s.offCourseDistance());
+    Test.assertMessage(
+        !s.isOffCourse(),
+        "core clears the flag on a null -- Alerts must not read that as a return"
+    );
+    Test.assertMessage(s.offCourseDistance() == null, "and reports no distance");
+    return true;
+}

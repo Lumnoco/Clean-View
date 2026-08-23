@@ -126,6 +126,65 @@ function alerts_lostFixDoesNotEscalate(logger as Test.Logger) as Boolean {
     return true;
 }
 
+//! The shape core *actually* emits when the fix drops.
+//!
+//! `Core.OffCourse.update(null)` clears its flag -- correctly, since it cannot
+//! claim a distance it does not have -- so the input here is (false, null), not
+//! (true, null). Reading that cleared flag as a transition played the cheerful
+//! back-on-course chime at a rider who had just lost GPS while lost. Being on
+//! the route can only be proven by a real distance.
+(:test)
+function alerts_lostFixWhileOffCourseIsNotBackOnCourse(logger as Test.Logger) as Boolean {
+    var a = allAlerts();
+    idle(a);
+    a.updateFrom(true, 30.0, false, null, null, null, null, false);
+    Test.assertMessage(fired(a, Alerts.EVENT_OFF_COURSE), "off course first");
+
+    // Tree tunnel: no fix, so core reports not-off-course with no distance.
+    a.updateFrom(false, null, false, null, null, null, null, false);
+    Test.assertEqualMessage(
+        a.lastEvents(), Alerts.EVENT_NONE, "a lost fix is not a return to the route"
+    );
+
+    a.updateFrom(false, null, false, null, null, null, null, false);
+    Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE, "and stays quiet");
+
+    // Fix returns, still off course. Nothing changed, so nothing to say.
+    a.updateFrom(true, 32.0, false, null, null, null, null, false);
+    Test.assertEqualMessage(
+        a.lastEvents(), Alerts.EVENT_NONE, "still off course is not a new event"
+    );
+
+    // Actually back on the route, with a distance to prove it.
+    a.updateFrom(false, 4.0, false, null, null, null, null, false);
+    Test.assertMessage(
+        fired(a, Alerts.EVENT_BACK_ON_COURSE), "a real return must still be announced"
+    );
+    return true;
+}
+
+//! The escalation baseline must survive a dropout rather than re-arming: a
+//! rider who was 30 m off and comes back into signal 40 m off has drifted, not
+//! doubled.
+(:test)
+function alerts_dropoutDoesNotResetTheEscalationBaseline(logger as Test.Logger) as Boolean {
+    var a = allAlerts();
+    idle(a);
+    a.updateFrom(true, 30.0, false, null, null, null, null, false);
+    a.updateFrom(false, null, false, null, null, null, null, false);
+
+    a.updateFrom(true, 45.0, false, null, null, null, null, false);
+    Test.assertEqualMessage(
+        a.lastEvents(), Alerts.EVENT_NONE, "45 m is not double 30 m"
+    );
+
+    a.updateFrom(true, 61.0, false, null, null, null, null, false);
+    Test.assertMessage(
+        fired(a, Alerts.EVENT_OFF_COURSE_WORSE), "but doubling still escalates"
+    );
+    return true;
+}
+
 (:test)
 function alerts_offCourseCanBeTurnedOff(logger as Test.Logger) as Boolean {
     var a = silentAlerts({:offCourse => false, :climb => true, :climbWarnAt => 805});
