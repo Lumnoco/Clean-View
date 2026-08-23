@@ -2,7 +2,7 @@
 
 Last updated 2026-08-23. Read this first when picking the project back up.
 
-**Branch: `review-fixes-pre-ride`, HEAD `fb2e21e`, not pushed.** Not merged to
+**Branch: `review-fixes-pre-ride`, HEAD `70d4b57`, pushed.** Not merged to
 `main`. 147 device tests and 75 proxy tests pass.
 
 ## Immediate next action
@@ -70,8 +70,8 @@ clipping the clock.
 - **KEV-73/74 were not done.** An agent was working on moving gear and heart
   rate behind `RideState` and auditing `docs/core-api.md`, and hit the account
   spend limit before committing anything. Nothing to salvage; re-run it.
-- **`RideRecorder.save()` does not reset `_laps`.** A second ride in the same
-  app run inherits the previous ride's lap count. Found, not fixed, not tested.
+- **`RideRecorder.save()` does not reset `_laps`** (KEV-97). A second ride in
+  the same app run inherits the previous ride's lap count. Found, not fixed.
 - **`HEART · Z1` at 148 bpm** in the simulator. The monotonic guard passed, so
   either the simulator profile has unset zones or `_hrZoneOf`'s boundary walk is
   wrong. **Check against real zones on device**; if it still reads Z1 at 148 on
