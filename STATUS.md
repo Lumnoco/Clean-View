@@ -290,9 +290,12 @@ while UI work proceeded in parallel. That boundary has held.
 ## Open work
 
 Tracked in Linear under **Garmin Ride App**, a personal task list -- edit it
-freely. 37 of 60 issues closed. Open, roughly in the order that matters:
+freely. 48 of 66 issues closed. Open, roughly in the order that matters:
 
 - **KEV-47** field test -- gates almost everything else
+- **KEV-80** the off-course band, merged but **never rendered**. Not a backlog
+  item: it is the first check at the top of this file, and it stays open until
+  someone has looked at it.
 - **KEV-96** no alert at a turn -- the cue sheet is silent, so a junction only
   reaches a rider who happens to be looking down. Split out of KEV-49; wants the
   field test first, to say whether 500 m is the right lead.
