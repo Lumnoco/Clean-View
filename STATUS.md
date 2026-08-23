@@ -7,30 +7,16 @@ to `main`. 163 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
-**Screenshot the off-course band before you ride** (KEV-80). It has never been
-rendered -- not once, in the simulator or anywhere else. Screen Recording
-permission for the agent session was revoked mid-session, so the change was
-merged on a clean compile and a code review and nothing more. The old
-off-course *pill* is deleted, so if the band fails to draw, the most important
-alert in the app has **no visual channel at all** -- and per KEV-49 this
-hardware has no vibration motor, leaving only a tone that is itself unproven
-under wind.
+**Ride it.** The off-course band has now been rendered and checked (KEV-80),
+which was the last thing gating this.
 
-To see it: set `DemoRide.ENABLED = true`, and offset the demo rider off its own
-line -- add `+ 0.00072d` to the latitude returned by `Rider.step()` (~80 m) --
-then run and look for:
-
-1. the number and unit not colliding with the stacked OFF/COURSE at a large
-   distance;
-2. the dart pointing the way the compass letters say;
-3. the digits staying on one baseline when flipping between the turn band and
-   the off-course band;
-4. the two-line word not clipping -- 17 px glyphs on 22 px centres is the
-   tightest thing on the band.
-
-Then revert both edits.
-
-**Then ride it.** Everything below the bench line is unproven, and the recording
+Two defects were found by looking at it that the compile and the code review
+both missed: the bearing dart had its barbs at 0.98x the tip's length, so it
+read as a trefoil with no discernible direction, and it clipped against the
+screen edge at north-easterly bearings. Both fixed in `aec9bf7` and re-checked
+at all eight compass points. **That is the argument for rendering a UI change
+before trusting it**, and it is worth remembering the next time a change looks
+too small to look at. Everything below the bench line is unproven, and the recording
 lifecycle has still never recorded a real ride.
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
@@ -167,7 +153,8 @@ Everything here is a question only a moving bike answers.
   be** -- the Edge has no vibration motor (see the constraints above). A car
   closing fast now has its own tone (KEV-49); whether its rhythm reads as
   different from the off-course tone at speed is a question for the road.
-- The off-course pill and the off-course banner state.
+- The off-course band as a *sound* and on a real ride. It renders correctly
+  (KEV-80) but has never been triggered by an actual departure from a route.
 - Every button.
 - Varia radar with a real sensor; SRAM AXS gear index with the real groupset.
 - FIT save → Garmin Connect → Strava.
@@ -303,9 +290,11 @@ Tracked in Linear under **Garmin Ride App**, a personal task list -- edit it
 freely. 48 of 66 issues closed. Open, roughly in the order that matters:
 
 - **KEV-47** field test -- gates almost everything else
-- **KEV-80** the off-course band, merged but **never rendered**. Not a backlog
-  item: it is the first check at the top of this file, and it stays open until
-  someone has looked at it.
+- **KEV-98** a rider far off the route may stop being reported as off course at
+  all. *Urgent.* Seen in the simulator at a 334 m offset: no band, no pill,
+  `DISTANCE --`. May be a demo-harness artefact -- the demo teleports rather
+  than riding away -- but if it is real it is the alert failing in exactly the
+  case it exists for. Settle it with a unit test, not a simulator run.
 - **KEV-96** no alert at a turn -- the cue sheet is silent, so a junction only
   reaches a rider who happens to be looking down. Split out of KEV-49; wants the
   field test first, to say whether 500 m is the right lead.
