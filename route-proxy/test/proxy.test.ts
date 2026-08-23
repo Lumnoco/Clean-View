@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { chunkSize, DEFAULT_CHUNK_POINTS } from "../src/index";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker, { chunkSize, DEFAULT_CHUNK_POINTS } from "../src/index";
 import { encodePoints, toBase64 } from "../src/encode";
 import type { Env } from "../src/env";
 
@@ -13,6 +13,53 @@ const env = (over: Partial<Env> = {}): Env => ({
 });
 
 const p = (lat: number, lon: number, ele = 0) => ({ lat, lon, ele, dist: 0 });
+
+/**
+ * A RideWithGPS route detail, wandering enough that simplification keeps most
+ * of it. Ids are unique per test: the prepared-route memo lives at module
+ * scope, exactly as it does in a Worker isolate.
+ */
+function rwgpsRoute(id: number, points = 500) {
+  return {
+    route: {
+      id,
+      name: "Bench Route",
+      track_points: Array.from({ length: points }, (_, i) => ({
+        y: 38.8 + i * 2e-4 + Math.sin(i / 3) * 5e-4,
+        x: -94.8 + i * 2e-4 + Math.cos(i / 3) * 5e-4,
+        e: 300 + (i % 40),
+        d: i * 20,
+      })),
+      course_points: [{ t: "Right", d: 1200, n: "Turn right onto Latona Avenue" }],
+    },
+  };
+}
+
+/** Stubs RideWithGPS and counts how often the Worker actually calls it. */
+function stubUpstream(body: unknown) {
+  const calls: string[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
+}
+
+const ctx = { waitUntil: (_p: Promise<unknown>) => {}, passThroughOnException: () => {} };
+
+const ask = (path: string, e: Env = env(), headers: Record<string, string> = {}) =>
+  worker.fetch(
+    new Request(`https://proxy.example${path}`, {
+      headers: { "x-proxy-token": "secret", ...headers },
+    }),
+    e,
+    ctx as unknown as ExecutionContext,
+  );
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("chunkSize", () => {
   it("defaults to the size the wire format was derived for", () => {
@@ -40,5 +87,94 @@ describe("chunkSize", () => {
     for (const v of ["0", "-1", "many", ""]) {
       expect(chunkSize(env({ CHUNK_POINTS: v }))).toBe(DEFAULT_CHUNK_POINTS);
     }
+  });
+});
+
+describe("a chunked download", () => {
+  it("fetches and simplifies the route once, not once per chunk", async () => {
+    // The whole point: meta plus ten chunks used to be eleven full RideWithGPS
+    // fetches and eleven Douglas-Peucker passes, at a trailhead, with rate
+    // limiting waiting at the end of it — and one failed chunk aborts the load.
+    const calls = stubUpstream(rwgpsRoute(7001, 3000));
+
+    const meta = await ask("/route/7001/meta");
+    expect(meta.status).toBe(200);
+    const manifest = (await meta.json()) as { chunks: number; chunkPoints: number };
+    expect(manifest.chunks).toBeGreaterThan(1);
+
+    for (let n = 0; n < manifest.chunks; n++) {
+      const chunk = await ask(`/route/7001/points/${n}`);
+      expect(chunk.status).toBe(200);
+      expect((await chunk.text()).length).toBeGreaterThan(0);
+    }
+
+    expect(calls.length).toBe(1);
+    expect(calls[0]).toContain("/routes/7001.json");
+  });
+
+  it("still serves the same geometry from the cache as from the fetch", async () => {
+    stubUpstream(rwgpsRoute(7002, 300));
+
+    const first = await (await ask("/route/7002/points/0")).text();
+    const second = await (await ask("/route/7002/points/0")).text();
+    expect(second).toBe(first);
+  });
+
+  it("re-fetches when the simplify tolerance changes", async () => {
+    // Serving geometry simplified under the old tolerance would be a silently
+    // different route, so tolerance is part of the key.
+    const calls = stubUpstream(rwgpsRoute(7003, 300));
+
+    await ask("/route/7003/meta", env({ SIMPLIFY_TOLERANCE_M: "3" }));
+    await ask("/route/7003/meta", env({ SIMPLIFY_TOLERANCE_M: "12" }));
+    expect(calls.length).toBe(2);
+  });
+
+  it("answers a chunk past the end rather than an empty body", async () => {
+    stubUpstream(rwgpsRoute(7004, 100));
+    expect((await ask("/route/7004/points/99")).status).toBe(404);
+    expect((await ask("/route/7004/points/-1")).status).toBe(400);
+  });
+
+  it("carries the cue sheet in meta, with the verb already stripped", async () => {
+    stubUpstream(rwgpsRoute(7005, 100));
+    const manifest = (await (await ask("/route/7005/meta")).json()) as {
+      cues: Array<{ t: number; n: string }>;
+      totalDistance: number;
+    };
+    expect(manifest.cues.length).toBe(1);
+    expect(manifest.cues[0]!.n).toBe("Latona Avenue");
+    expect(manifest.totalDistance).toBeGreaterThan(0);
+  });
+});
+
+describe("the shared secret", () => {
+  it("refuses a request without one, before touching RideWithGPS", async () => {
+    const calls = stubUpstream(rwgpsRoute(7006, 50));
+    const res = await worker.fetch(
+      new Request("https://proxy.example/route/7006/meta"),
+      env(),
+      ctx as unknown as ExecutionContext,
+    );
+    expect(res.status).toBe(401);
+    expect(calls.length).toBe(0);
+  });
+
+  it("refuses a wrong one, however nearly right", async () => {
+    stubUpstream(rwgpsRoute(7007, 50));
+    for (const t of ["", "secre", "secrets", "Secret", "wrong"]) {
+      const res = await ask("/route/7007/meta", env(), { "x-proxy-token": t });
+      expect(res.status).toBe(401);
+    }
+  });
+
+  it("accepts the query parameter too, since a device may not send headers", async () => {
+    stubUpstream(rwgpsRoute(7008, 50));
+    const res = await worker.fetch(
+      new Request("https://proxy.example/route/7008/meta?token=secret"),
+      env(),
+      ctx as unknown as ExecutionContext,
+    );
+    expect(res.status).toBe(200);
   });
 });

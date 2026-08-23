@@ -2,6 +2,7 @@ import type { Env } from "./env";
 import { simplifyIndices, withDistances, cumulative, remapDistance } from "./geo";
 import { encodePoints, toBase64, POINT_BYTES } from "./encode";
 import { getRoute, listRoutes, HttpError } from "./rwgps";
+import { edgeCache, memoStore, type Prepared } from "./cache";
 import type { Cue } from "./rwgps";
 import type { Point } from "./geo";
 
@@ -20,9 +21,9 @@ export type { Env };
  * RideWithGPS change is a deploy rather than a firmware sideload.
  */
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     try {
-      return await route(request, env);
+      return await route(request, env, ctx);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       return json({ error: (e as Error).message ?? "unknown" }, 500);
@@ -30,7 +31,7 @@ export default {
   },
 };
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
 
   // Shared secret, so the worker is not an open proxy onto someone's account.
@@ -52,9 +53,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     const id = parseInt(parts[1], 10);
     if (!Number.isFinite(id)) return json({ error: "bad route id" }, 400);
 
-    if (parts[2] === "meta") return meta(env, id);
+    if (parts[2] === "meta") return meta(env, id, ctx);
     if (parts[2] === "points" && parts[3] !== undefined) {
-      return points(env, id, parseInt(parts[3], 10));
+      return points(env, id, parseInt(parts[3], 10), ctx);
     }
   }
 
@@ -82,25 +83,90 @@ export function chunkSize(env: Env): number {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_CHUNK_POINTS;
 }
 
-async function prepare(env: Env, id: number) {
+/** Douglas-Peucker tolerance in metres, from the binding. */
+function tolerance(env: Env): number {
+  const t = parseFloat(env.SIMPLIFY_TOLERANCE_M ?? "");
+  return Number.isFinite(t) && t > 0 ? t : 8;
+}
+
+/**
+ * Isolate-local first tier. Module scope on purpose: it must outlive the
+ * request that filled it, since the point is the *next* chunk request.
+ */
+const memo = memoStore();
+
+/**
+ * Fetch, simplify and re-measure a route — or hand back one already prepared.
+ *
+ * Every endpoint needs this, and a chunked download asks for it once per chunk
+ * plus once for meta: eleven full RideWithGPS fetches and eleven
+ * Douglas-Peucker passes over every track point for a ten-chunk route. That is
+ * slow exactly where it hurts, at a trailhead on a phone, and it is a real risk
+ * of tripping RideWithGPS rate limiting partway through — which, since one
+ * failed chunk aborts the download, loses the whole route rather than one
+ * chunk. Smaller chunks make the ratio worse, not better.
+ */
+async function prepare(env: Env, id: number, ctx?: ExecutionContext): Promise<Prepared> {
+  // Keyed on tolerance too: changing the binding must not serve geometry
+  // simplified under the old one.
+  const key = `${id}:${tolerance(env)}`;
+
+  const mine = await memo.get(key);
+  if (mine) return mine;
+
+  const edge = edgeCache(ctx ? (p) => ctx.waitUntil(p as Promise<void>) : undefined);
+  const shared = edge ? await edge.get(key) : null;
+  if (shared) {
+    await memo.put(key, shared);
+    return shared;
+  }
+
   const detail = await getRoute(env, id);
-  const tolerance = parseFloat(env.SIMPLIFY_TOLERANCE_M ?? "8") || 8;
 
   // Distances are recomputed after simplification rather than carried over, so
   // they always describe the geometry we actually send.
-  const kept = simplifyIndices(detail.points, tolerance);
+  const kept = simplifyIndices(detail.points, tolerance(env));
   const points = withDistances(kept.map((i) => detail.points[i]!));
 
-  // ...which means cue distances, measured by RideWithGPS on the *original*
-  // polyline, are in a different frame. Simplification cuts corners: at the
-  // default 8 m tolerance a 99 km route comes out ~212 m short. Left
-  // unreconciled, a cue near the end counts down to zero roughly 200 m past
-  // the junction -- always late, always worse the further you have ridden,
-  // and invisible on a short test ride. So map every cue onto the frame the
-  // device actually measures progress in.
-  const cues = remapCues(detail.cues, detail.points, kept, points);
+  const prepared: Prepared = {
+    id: detail.id,
+    name: detail.name,
+    points,
+    // ...which means cue distances, measured by RideWithGPS on the *original*
+    // polyline, are in a different frame. Simplification cuts corners: at the
+    // default 8 m tolerance a 99 km route comes out ~212 m short. Left
+    // unreconciled, a cue near the end counts down to zero roughly 200 m past
+    // the junction -- always late, always worse the further you have ridden,
+    // and invisible on a short test ride. Caching must not lose this: a
+    // cached route is served many times, so a dropped remap is a dropped
+    // remap for every chunk of every download.
+    cues: remapCues(detail.cues, detail.points, kept, points),
+  };
 
-  return { detail, points, cues };
+  await memo.put(key, prepared);
+  if (edge) await edge.put(key, prepared);
+  return prepared;
+}
+
+async function meta(env: Env, id: number, ctx?: ExecutionContext): Promise<Response> {
+  const prepared = await prepare(env, id, ctx);
+  const points = prepared.points;
+
+  const chunkPoints = chunkSize(env);
+  const total = points.length > 0 ? points[points.length - 1]!.dist : 0;
+
+  return json({
+    id: prepared.id,
+    name: prepared.name,
+    points: points.length,
+    chunkPoints,
+    chunks: Math.ceil(points.length / chunkPoints),
+    pointBytes: POINT_BYTES,
+    totalDistance: Math.round(total),
+    // Remapped in prepare(): these share a frame with totalDistance and with
+    // the point distances the device derives its progress from.
+    cues: prepared.cues,
+  });
 }
 
 /**
@@ -137,29 +203,12 @@ function usableFrame(points: Point[]): number[] | null {
   return out;
 }
 
-async function meta(env: Env, id: number): Promise<Response> {
-  const { detail, points, cues } = await prepare(env, id);
-  const chunkPoints = chunkSize(env);
-  const total = points.length > 0 ? points[points.length - 1]!.dist : 0;
-
-  return json({
-    id: detail.id,
-    name: detail.name,
-    points: points.length,
-    chunkPoints,
-    chunks: Math.ceil(points.length / chunkPoints),
-    pointBytes: POINT_BYTES,
-    totalDistance: Math.round(total),
-    // Remapped in prepare(): these share a frame with totalDistance and with
-    // the point distances the device derives its progress from.
-    cues,
-  });
-}
-
-async function points(env: Env, id: number, n: number): Promise<Response> {
+async function points(
+  env: Env, id: number, n: number, ctx?: ExecutionContext,
+): Promise<Response> {
   if (!Number.isFinite(n) || n < 0) return json({ error: "bad chunk" }, 400);
 
-  const { points } = await prepare(env, id);
+  const { points } = await prepare(env, id, ctx);
   const chunkPoints = chunkSize(env);
   const start = n * chunkPoints;
   if (start >= points.length) return json({ error: "chunk out of range" }, 404);
@@ -172,6 +221,8 @@ async function points(env: Env, id: number, n: number): Promise<Response> {
     status: 200,
     headers: {
       "content-type": "text/plain; charset=utf-8",
+      // Advisory only. A workers.dev response is not edge-cached by default,
+      // so this saves nothing upstream; prepare() is what does that.
       "cache-control": "public, max-age=3600",
     },
   });
