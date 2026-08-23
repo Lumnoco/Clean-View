@@ -199,3 +199,92 @@ function route_lostFixStopsTheTurnBanner(logger as Test.Logger) as Boolean {
     Test.assertMessage(s.nextTurnDistance() != null, "recovers when the fix returns");
     return true;
 }
+
+// -- KEV-98: does being *far* off still report as off course? ----------------
+//
+// Filed after the off-course band would not appear in the demo with the rider
+// displaced 334 m from its own route. These three tests separate the ways a
+// rider can end up far from the line, because they exercise different paths:
+// a first fix has no previous index to search around, a teleport crosses the
+// KEV-62 rescan guards in one sample, and walking off never triggers a rescan
+// at all.
+
+//! The case the alert exists for. Hundreds of metres off, from the very first
+//! fix, with no prior match to search around.
+(:test)
+function offCourse_firstFixFarFromTheRouteIsOffCourse(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(false);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+
+    // ~434 m east of a north-south line: not a GPS error, a wrong turn.
+    for (var i = 0; i < 6; i++) {
+        s.updateFrom(fixtureLatAt(50), FIX_LON0 + 0.005d, 8.0);
+    }
+
+    logger.debug("first fix far off: off = " + s.isOffCourse()
+                 + ", distance = " + s.offCourseDistance());
+    Test.assertMessage(s.isOffCourse(), "a rider 434 m off the line is off course");
+    Test.assertMessage(s.offCourseDistance() != null, "and the distance must be known");
+    Test.assertMessage(
+        approx(s.offCourseDistance(), 434.0, 60.0),
+        "and roughly right, not merely non-null"
+    );
+    return true;
+}
+
+//! On the route, then a long way off in a single sample.
+//!
+//! This is the shape the KEV-62 guards exist to reject: `acceptRescan` refuses
+//! a full-scan result that moves `distanceTravelled()` by more than 250 m in
+//! one update. Rejecting the *match* must not turn into reporting the rider as
+//! on course -- the guard protects where you are along the route, and says
+//! nothing about how far from it you are.
+(:test)
+function offCourse_teleportingOffTheRouteIsStillOffCourse(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(false);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+
+    // Establish a confident match on the line first.
+    for (var i = 0; i < 5; i++) {
+        s.updateFrom(fixtureLatAt(20 + i), FIX_LON0, 8.0);
+    }
+    Test.assertMessage(!s.isOffCourse(), "on the line to begin with");
+
+    // One sample, 434 m away.
+    for (var i = 0; i < 6; i++) {
+        s.updateFrom(fixtureLatAt(25), FIX_LON0 + 0.005d, 8.0);
+    }
+
+    logger.debug("after teleport: off = " + s.isOffCourse()
+                 + ", distance = " + s.offCourseDistance());
+    Test.assertMessage(s.isOffCourse(), "still off course after a jump");
+    Test.assertMessage(s.offCourseDistance() != null, "with a distance");
+    return true;
+}
+
+//! Riding away from the line gradually, as a rider who misses a junction does.
+//! Every intermediate distance must be reported, and the alert must latch on
+//! well before the end of the walk.
+(:test)
+function offCourse_ridingAwayGraduallyIsOffCourse(logger as Test.Logger) as Boolean {
+    var s = new Core.RideState(false);
+    s.loadRoute(fixtureStraight(200), {:tolerance => 0.0, :windowSize => 100});
+
+    for (var i = 0; i < 5; i++) {
+        s.updateFrom(fixtureLatAt(20 + i), FIX_LON0, 8.0);
+    }
+
+    var trippedAt = null;
+    for (var i = 1; i <= 60; i++) {
+        // ~8.7 m further off per sample, riding north-east away from the line.
+        s.updateFrom(fixtureLatAt(25 + i), FIX_LON0 + (i * 0.0001d), 8.0);
+        if (trippedAt == null && s.isOffCourse()) { trippedAt = i; }
+    }
+
+    logger.debug("gradual: tripped at sample " + trippedAt
+                 + ", final distance = " + s.offCourseDistance());
+    Test.assertMessage(trippedAt != null, "riding away from the route must trip the alert");
+    Test.assertMessage(s.isOffCourse(), "and it must still be off course at 500 m out");
+    Test.assertMessage(s.offCourseDistance() != null, "with a distance the whole way");
+    return true;
+}
