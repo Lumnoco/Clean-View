@@ -19,6 +19,7 @@
     <string id="sAlertGear">Tone at cassette limits</string>
     <string id="sAlertRadar">Tone when radar connects or drops</string>
     <string id="sAlertRadarThreat">Tone when a vehicle closes fast</string>
+    <string id="sAlertTurn">Tone at a turn</string>
     <string id="sAlertOffCourse">Tone when off course</string>
     <string id="sAlertClimb">Tone before a climb and at the summit</string>
     <string id="sDemoMode">Demo mode (show made-up data)</string>

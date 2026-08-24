@@ -10,6 +10,7 @@
     <property id="alertGearLimit" type="boolean">true</property>
     <property id="alertRadarState" type="boolean">true</property>
     <property id="alertRadarThreat" type="boolean">true</property>
+    <property id="alertTurn" type="boolean">true</property>
     <property id="alertOffCourse" type="boolean">true</property>
     <property id="alertClimb" type="boolean">true</property>
     <property id="demoMode" type="boolean">false</property>

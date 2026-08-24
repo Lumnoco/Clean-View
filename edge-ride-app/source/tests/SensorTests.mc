@@ -55,8 +55,14 @@ function sensors_theGearAlertReadsTheSameValueAsTheScreen(logger as Test.Logger)
     var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
                           :climb => true, :climbWarnAt => 805});
     // Startup gear is never an alert, so the first update just seeds it.
+    //
+    // Asserted on the gear bit rather than on an empty mask: the demo carries a
+    // stand-in cue 300 m ahead, so update() legitimately fires a turn tone here
+    // (KEV-96). A test that demands total silence is really asserting that no
+    // other feature exists.
     a.update(s, null);
-    Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE, "startup gear is not a shift");
+    Test.assertMessage((a.lastEvents() & Alerts.EVENT_GEAR_LIMIT) == 0,
+                       "startup gear is not a shift");
 
     // Same source as the screen: whatever core says the gear is.
     Test.assertEqualMessage(s.gearIndex(), 5, "core says gear 5");

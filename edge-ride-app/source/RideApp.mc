@@ -46,6 +46,10 @@ class RideApp extends Application.AppBase {
             // is the sensor's connectivity, the other is a vehicle closing.
             :radar       => _prop("alertRadarState", true),
             :radarThreat => _prop("alertRadarThreat", true),
+            :turn        => _prop("alertTurn", true),
+            // The same distance the direction band goes loud at, so the tone
+            // and the screen never disagree about when a junction matters.
+            :turnLeadAt  => _propNum("bannerLeadAt", 500),
             :offCourse   => _prop("alertOffCourse", true),
             :climb       => _prop("alertClimb", true),
             // Deliberately the same distance the climb strip warns at, so the

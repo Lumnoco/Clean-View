@@ -432,6 +432,13 @@ module Core {
             return _demo ? 300.0 : null;
         }
 
+        //! Where the next cue is along the route, for anything that has to tell
+        //! one cue from another. See CueSheet.nextAt.
+        public function nextTurnAt() as Float or Null {
+            if (hasCues()) { return (_cueSheet as CueSheet).nextAt(); }
+            return _demo ? 300.0 : null;
+        }
+
         public function nextTurnType() as Number {
             if (hasCues()) { return (_cueSheet as CueSheet).nextType(); }
             return _demo ? TURN_RIGHT : TURN_NONE;

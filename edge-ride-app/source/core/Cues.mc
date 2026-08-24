@@ -101,6 +101,15 @@ module Core {
         //! whereabouts we have just admitted we do not know. KEV-66 was that
         //! bug one layer up -- a banner frozen at a stale distance through a
         //! junction -- and this is the same shape left in the source.
+        //! Where the current cue sits along the route, in metres from the
+        //! start. The cue's *identity*, as opposed to nextDistance()'s "how far
+        //! from here" -- which shrinks and then jumps, so nothing can dedupe on
+        //! it. The climb alert dedupes on startDistance for the same reason.
+        public function nextAt() as Float or Null {
+            if (_idx < 0) { return null; }
+            return _dist[_idx];
+        }
+
         public function nextType() as Number {
             if (_idx < 0 || _travelled == null) { return TURN_NONE; }
             return _type[_idx];
