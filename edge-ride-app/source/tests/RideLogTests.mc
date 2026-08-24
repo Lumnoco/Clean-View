@@ -85,3 +85,43 @@ function ridelog_survivesHavingNoSession(logger as Test.Logger) as Boolean {
     log.event("still here");
     return true;
 }
+
+// -- KEV-100 follow-ups, from what the first field test's data lacked --------
+
+//! The session total counts alerts, not ticks.
+//!
+//! The first ride reported 4 and the second 3, which were tick counts: a tick
+//! that fires two alerts at once counted as one, and the number could not say
+//! which alert or when. Both are the whole point of recording alerts.
+(:test)
+function ridelog_countsAlertsNotTicks(logger as Test.Logger) as Boolean {
+    if (!(Toybox has :ActivityRecording)) { return true; }
+    var session = ActivityRecording.createSession({
+        :name => "AlertCount", :sport => Activity.SPORT_CYCLING,
+        :subSport => Activity.SUB_SPORT_ROAD
+    });
+    var log = new RideLog();
+    log.attach(session);
+
+    // One tick, two alerts: off course and a car closing at the same moment,
+    // which is exactly the moment a rider most wants counted properly.
+    log.alerts(Alerts.EVENT_OFF_COURSE | Alerts.EVENT_THREAT_FAST);
+    log.alerts(Alerts.EVENT_NONE);
+    log.alerts(Alerts.EVENT_SUMMIT);
+    log.finish();
+
+    Test.assertEqualMessage(log.alertCount(), 3,
+        "two alerts in one tick plus one later is three alerts, not two ticks");
+
+    (session as ActivityRecording.Session).discard();
+    return true;
+}
+
+//! A quiet ride records no alerts at all.
+(:test)
+function ridelog_aQuietRideCountsNothing(logger as Test.Logger) as Boolean {
+    var log = new RideLog();
+    for (var i = 0; i < 20; i += 1) { log.alerts(Alerts.EVENT_NONE); }
+    Test.assertEqualMessage(log.alertCount(), 0, "silence is silence");
+    return true;
+}

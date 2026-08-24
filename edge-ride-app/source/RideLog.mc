@@ -35,6 +35,8 @@ class RideLog {
     private const F_THREAT     = 2;
     private const F_HR_ZONE    = 3;
     private const F_CORE_MS    = 4;
+    private const F_ALERT_MASK = 5;
+    private const F_NEXT_TURN  = 6;
     private const F_ALERTS     = 10;
     private const F_RETRIES    = 11;
     private const F_WORST      = 12;
@@ -44,6 +46,8 @@ class RideLog {
     private var _threat as FitContributor.Field or Null = null;
     private var _hrZone as FitContributor.Field or Null = null;
     private var _coreMs as FitContributor.Field or Null = null;
+    private var _alertMask as FitContributor.Field or Null = null;
+    private var _nextTurn as FitContributor.Field or Null = null;
 
     private var _alertsField as FitContributor.Field or Null = null;
     private var _retriesField as FitContributor.Field or Null = null;
@@ -55,6 +59,10 @@ class RideLog {
     private var _attached as Boolean = false;
 
     public function initialize() {}
+
+    //! Alerts counted so far this ride. The test seam for the session total,
+    //! which cannot be read back out of a FitContributor field.
+    public function alertCount() as Number { return _alerts; }
 
     //! True once the FIT fields exist. False is a perfectly good ride.
     public function isAttached() as Boolean { return _attached; }
@@ -84,6 +92,26 @@ class RideLog {
                 FitContributor.DATA_TYPE_UINT16,
                 {:mesgType => FitContributor.MESG_TYPE_RECORD, :units => "ms"});
 
+            // The alert bitmask, per second. The first ride recorded only a
+            // session total, which counted *ticks on which something fired* --
+            // 3 and 4 across two rides, against 8 samples of a car closing
+            // fast. It could not say which alert, or when. Both questions are
+            // the whole reason to record alerts at all: "was the off-course
+            // tone late at that junction" is answerable from a timestamped
+            // mask and from nothing else.
+            _alertMask = session.createField("alert_mask", F_ALERT_MASK,
+                FitContributor.DATA_TYPE_UINT16,
+                {:mesgType => FitContributor.MESG_TYPE_RECORD, :units => "bits"});
+
+            // Distance to the next cue, so a banner that felt late can be
+            // checked against where the rider actually was. Feeds the open
+            // question on KEV-96 about whether 500 m is the right lead.
+            // 65535 means no cue pending -- a real distance can never reach it,
+            // and 0 would be a lie about a junction underneath you.
+            _nextTurn = session.createField("next_turn_m", F_NEXT_TURN,
+                FitContributor.DATA_TYPE_UINT16,
+                {:mesgType => FitContributor.MESG_TYPE_RECORD, :units => "m"});
+
             _alertsField = session.createField("alerts_fired", F_ALERTS,
                 FitContributor.DATA_TYPE_UINT16,
                 {:mesgType => FitContributor.MESG_TYPE_SESSION, :units => "n"});
@@ -100,7 +128,7 @@ class RideLog {
             // A device that will not take developer fields still records a
             // perfectly good ride. Drop the lot and say so in the log.
             _offCourse = null; _gps = null; _threat = null;
-            _hrZone = null; _coreMs = null;
+            _hrZone = null; _coreMs = null; _alertMask = null; _nextTurn = null;
             _alertsField = null; _retriesField = null; _worstField = null;
             _attached = false;
             event("fit fields unavailable: " + e.getErrorMessage());
@@ -120,6 +148,11 @@ class RideLog {
             var d = state.offCourseDistance();
             _set(_offCourse, (d == null) ? -1.0 : d);
 
+            // Saturates at 5 whenever the fix is fine, which is most of a ride
+            // -- the first field test read a constant 5 for 4300 samples. That
+            // is the channel working, not failing: 0 means no fix at all and
+            // the low values only appear under cover, which is exactly when
+            // something else will need explaining.
             var q = 0;
             if (info != null && (info has :currentLocationAccuracy)
                 && info.currentLocationAccuracy != null) {
@@ -136,6 +169,9 @@ class RideLog {
 
             _set(_hrZone, (hrZone == null) ? 0 : hrZone);
             _set(_coreMs, (coreMs < 0) ? 0 : coreMs);
+
+            var turn = state.nextTurnDistance();
+            _set(_nextTurn, (turn == null || turn > 65000.0) ? 65535 : turn.toNumber());
         } catch (e) {
             // Never let a sample interrupt a ride.
         }
@@ -156,7 +192,7 @@ class RideLog {
     //! `save()` called `finish()` and `discard()` called nothing.
     public function detach() as Void {
         _offCourse = null; _gps = null; _threat = null;
-        _hrZone = null; _coreMs = null;
+        _hrZone = null; _coreMs = null; _alertMask = null; _nextTurn = null;
         _alertsField = null; _retriesField = null; _worstField = null;
         _attached = false;
         _alerts = 0;
@@ -165,10 +201,28 @@ class RideLog {
     }
 
     //! Alert transitions, as a bitmask from Alerts.lastEvents().
+    //!
+    //! The mask is written to the record so each alert is locatable in time and
+    //! by type; the session total counts *alerts*, not ticks. Two rides
+    //! reported 3 and 4 under the old counting, which said nothing about which
+    //! alert fired or when -- and a tick that fires two alerts at once counted
+    //! as one.
     public function alerts(mask as Number) as Void {
+        if (_attached) { _set(_alertMask, mask); }
         if (mask == 0) { return; }
-        _alerts += 1;
+        _alerts += _bits(mask);
         event("alert mask=" + mask);
+    }
+
+    //! How many alerts are in this mask. Monkey C has no popcount.
+    private function _bits(mask as Number) as Number {
+        var n = 0;
+        var m = mask;
+        while (m != 0) {
+            n += (m & 1);
+            m = m >> 1;
+        }
+        return n;
     }
 
     public function retry(what as String) as Void {
