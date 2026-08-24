@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.Lang;
 import Toybox.Test;
 
@@ -15,7 +16,7 @@ import Toybox.Test;
 //! so the transition table is exercised entirely through a speed sequence.
 
 function _rec(autoPause as Boolean) as RideRecorder {
-    return new RideRecorder(autoPause);
+    return new RideRecorder(autoPause, Activity.SUB_SPORT_ROAD);
 }
 
 //! Feed the same sample n times, the way the 1 Hz tick would.

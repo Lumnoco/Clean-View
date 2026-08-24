@@ -31,7 +31,7 @@ class RideApp extends Application.AppBase {
         var climbWarnAt = _propNum("climbWarnAt", 805);
 
         _state = new Core.RideState(_demo);
-        _recorder = new RideRecorder(_prop("autoPause", true));
+        _recorder = new RideRecorder(_prop("autoPause", true), _subSport());
         _alerts = new Alerts({
             :gear        => _prop("alertGearLimit", true),
             // Two switches, because they are alerts about different things: one
@@ -184,6 +184,24 @@ class RideApp extends Application.AppBase {
         var v = Application.Properties.getValue(key);
         if (v instanceof Lang.String && (v as String).length() > 0) { return v as String; }
         return fallback;
+    }
+
+    //! Which sub-sport this app run records: road, or gravel.
+    //!
+    //! The property holds a small app code (0 road, 1 gravel) rather than the
+    //! FIT enum, so the settings list stays readable and a number that is
+    //! meaningless as a sub-sport can never be handed to createSession().
+    //!
+    //! The default in `properties.xml` is the whole fix on a sideloaded build:
+    //! settings do not reliably reach Garmin Connect Mobile there, so that
+    //! default is, in practice, the compiled-in value. Road is the default
+    //! because the mislabelling is asymmetric -- a road ride filed as gravel
+    //! loses road segment matching in Strava, while a gravel ride filed as road
+    //! keeps it and only loses the category.
+    private function _subSport() as Number {
+        return (_propNum("sport", 0) == 1)
+            ? Activity.SUB_SPORT_GRAVEL_CYCLING
+            : Activity.SUB_SPORT_ROAD;
     }
 
     //! The device's own unit setting can change mid-ride. Nothing is cached
