@@ -3,7 +3,7 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 190 device tests and 75 proxy tests pass.
+to `main`. 193 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
@@ -28,6 +28,21 @@ lifecycle has still never recorded a real ride.
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
 Connect and forwards to Strava, *before* trusting it with a ride you care about.
+
+**Pull both logs afterwards** (KEV-100). This build records telemetry: five
+channels a second into the FIT itself -- `off_course_m`, `gps_quality`,
+`radar_threat`, `hr_zone`, `core_ms` -- plus session totals for alerts, chunk
+retries and worst threat, and an event timeline in `CIQ_LOG`. That is what
+turns "the banner felt late" into a distance and a timestamp.
+
+Two conventions when reading it: `radar_threat` is **255** when the radar is
+silent, not 0, because "said nothing" is not "the road is clear"; and
+`off_course_m` is **-1** for unknown. `core_ms` is the whole core update, not
+`locate()` alone.
+
+Export the FIT from Garmin Connect and check the developer fields survived the
+sync -- that is the one part of this nobody has been able to verify. If they
+are missing, `CIQ_LOG` will say `fit fields unavailable` and why.
 
 **Confirm the right build before setting off:** the metric strip is a 2x2 grid
 -- speed and heart on top, distance and gear below -- over one thin rail
