@@ -3,11 +3,18 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 171 device tests and 75 proxy tests pass.
+to `main`. 175 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
-**Ride it.** The off-course band has now been rendered and checked (KEV-80),
+**Look at the ride menu's new Sport item before you ride** (KEV-55). It has
+never been rendered -- screen capture went intermittent again before I could
+catch it. Open the menu and check that `Sport` shows with `Road` beneath it,
+that selecting it flips to `Gravel` in place, and that the item disappears once
+a ride is recording. Two UI changes today compiled clean, reviewed clean, and
+had defects that existed only on screen; assume this one does too.
+
+**Then ride it.** The off-course band has now been rendered and checked (KEV-80),
 which was the last thing gating this.
 
 Two defects were found by looking at it that the compile and the code review
@@ -305,8 +312,8 @@ freely. 48 of 66 issues closed. Open, roughly in the order that matters:
 - **KEV-68** there is no route cache but `docs/wire-format.md` says there is --
   the stated normal case (trailhead, no signal) is the one case that cannot work
 - **KEV-75** Douglas-Peucker is dead on the production path
-- **KEV-79** maintainability sweep; **KEV-54** on-device settings; **KEV-55**
-  every ride records as gravel; **KEV-56** map zoom
+- **KEV-79** maintainability sweep; **KEV-54** on-device settings;
+  **KEV-56** map zoom
 - **KEV-46** Venu 4 watch face -- paused
 
 ### Parked (2026-08-23)
@@ -338,10 +345,9 @@ Two agents died on the account spend limit mid-task on 2026-08-23, and both had
 uncommitted work in their worktrees. **"It committed nothing" is not the same as
 "there is nothing there" -- check before deleting a worktree.**
 
-- **`wip/kev-55-activity-type`** (`543adaa`) -- every ride records as gravel.
-  Touches RideRecorder, RideApp and all three settings resource files, so it
-  went the configurable route; whether that survives the sideload constraint is
-  unanswered. Never compiled, never tested.
+- **`wip/kev-55-activity-type`** (`543adaa`) -- merged and finished (`c6cdba0`).
+  It did not compile as recovered: `_subSport` was typed `Number` where
+  `createSession()` wants `Activity.SubSport`. The branch can be deleted.
 - **`wip/kev-99-hr-zone-probe`** (`4a0cc5b`) -- superseded. Its probe was run and
   its findings shipped in `7686546`; the branch can be deleted.
 
