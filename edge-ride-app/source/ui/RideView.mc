@@ -562,10 +562,23 @@ class RideView extends WatchUi.MapTrackView {
         // that measures right on paper renders as an underline. Alongside, the
         // collision is not a tuning problem any more -- it cannot happen.
         // It also puts this row on the same baseline as DISTANCE opposite.
+        // The bar is anchored to the right margin, not offset from the number.
+        //
+        // It used to sit at right + 42, which is wide enough for two digits: at
+        // 148 -- an ordinary riding heart rate -- it was drawn over the 8.
+        // Measuring the number and starting the bar after it fixes that but
+        // then runs off the panel, and shrinking it to fit makes the bar change
+        // length as the heart rate crosses 100. A bar anchored to the margin
+        // cannot do either: it is always in the same place at the same size,
+        // which is what KEV-88 asks of anything a rider finds by muscle memory.
+        // The number grows leftward from its own anchor, and at three digits
+        // there is still a gap.
         var hr = _hrValue(info);
+        var hrText = (hr == null) ? "--" : hr.toString();
         _label(dc, right, lblA, _hrLabel(hr));
-        _value(dc, right, heroY, (hr == null) ? "--" : hr.toString(), Theme.F_MON);
-        _hrZoneBar(dc, right + 42, heroY - 6, 46, 12, hr);
+        _value(dc, right, heroY, hrText, Theme.F_MON);
+        var barW = 38;
+        _hrZoneBar(dc, dc.getWidth() - 6 - barW, heroY - 6, barW, 12, hr);
 
         // -- second row ----------------------------------------------------
         _label(dc, left, lblB, "DISTANCE " + Units.longLabel());
@@ -673,16 +686,49 @@ class RideView extends WatchUi.MapTrackView {
     private var _zones as Array<Number> or Null = null;
     private var _zonesRead as Boolean = false;
 
+    //! The cycling zones, falling back to the generic ones when cycling's are
+    //! not usable.
+    //!
+    //! Measured in the simulator, which is the whole reason this exists:
+    //!
+    //!   HR_ZONE_SPORT_BIKING  = [128, 153, 179, 204, 230, 185]
+    //!   HR_ZONE_SPORT_GENERIC = [93, 111, 130, 148, 167, 185]
+    //!
+    //! The cycling array is not merely unsorted -- it is incoherent, with four
+    //! of its bounds above the 185 max sitting in its own last slot. A boundary
+    //! walk over it puts 148 bpm, a threshold effort, in zone 1: the reassuring
+    //! direction, which is the worst direction for this particular number to be
+    //! wrong in.
+    //!
+    //! `HrZones.zoneOf` already refuses a non-monotonic array, so the bar was
+    //! correctly showing nothing. Falling back to the generic zones is better
+    //! than nothing and is *not* a guess: they are the rider's own configured
+    //! numbers, from the same heart, and a rider who has set zones for running
+    //! but not for cycling is the common case. If both are unusable the answer
+    //! stays a dash -- an unmeasured plausible number is worse than no number.
     private function _hrZones() as Array<Number> or Null {
-        if (!_zonesRead) {
-            _zonesRead = true;
-            try {
-                _zones = UserProfile.getHeartRateZones(UserProfile.HR_ZONE_SPORT_BIKING);
-            } catch (e) {
-                _zones = null;
-            }
+        if (_zonesRead) { return _zones; }
+        _zonesRead = true;
+
+        _zones = _zonesFor(UserProfile.HR_ZONE_SPORT_BIKING);
+        if (_zones == null) {
+            _zones = _zonesFor(UserProfile.HR_ZONE_SPORT_GENERIC);
         }
         return _zones;
+    }
+
+    //! One profile's zones, or null when they are absent or not a usable set.
+    //! Vetted here rather than at the walk, so the fallback can tell "cycling
+    //! is nonsense" from "cycling says zone 3".
+    private function _zonesFor(sport as UserProfile.SportHrZone) as Array<Number> or Null {
+        var z = null;
+        try {
+            z = UserProfile.getHeartRateZones(sport);
+        } catch (e) {
+            return null;
+        }
+        if (z == null || (z as Array).size() < 2) { return null; }
+        return HrZones.isUsable(z as Array<Number>) ? (z as Array<Number>) : null;
     }
 
     private function _hrValue(info as Activity.Info or Null) as Number or Null {
@@ -692,19 +738,10 @@ class RideView extends WatchUi.MapTrackView {
         return (_demo && _fakeHr >= 0) ? _fakeHr : null;
     }
 
-    //! 1-based zone, or null when we cannot say.
+    //! 1-based zone, or null when we cannot say. The walk itself lives in
+    //! HrZones so it can be tested against a known array.
     private function _hrZoneOf(hr as Number or Null) as Number or Null {
-        var z = _hrZones();
-        if (hr == null || z == null || (z as Array).size() < 2) { return null; }
-        var zones = z as Array<Number>;
-        // Non-monotonic or degenerate zones are not zones. Saying nothing beats
-        // colouring the bar by a boundary walk over nonsense.
-        for (var k = 1; k < zones.size(); k += 1) {
-            if (zones[k] <= zones[k - 1]) { return null; }
-        }
-        var i = zones.size() - 2;
-        while (i > 0 && hr < zones[i]) { i -= 1; }
-        return i + 1;
+        return HrZones.zoneOf(_hrZones(), hr);
     }
 
     private function _hrLabel(hr as Number or Null) as String {
@@ -792,5 +829,37 @@ class RideView extends WatchUi.MapTrackView {
         var at = Time.now().add(new Time.Duration(secs));
         var i = Time.Gregorian.info(at, Time.FORMAT_SHORT);
         return i.hour.format("%02d") + ":" + i.min.format("%02d");
+    }
+}
+
+//! The heart-rate zone walk, split out of RideView.
+//!
+//! It was private and reachable only through a rendered screen: UserProfile is
+//! not injectable, so the only way to ask "what zone does 148 land in" was to
+//! look at the panel -- which is how KEV-99 survived. Taking the array as an
+//! argument makes every boundary assertable without a simulator; RideView keeps
+//! the caching and the profile read.
+module HrZones {
+
+    //! 1-based zone, or null when we cannot say.
+    function zoneOf(zones as Array<Number> or Null, hr as Number or Null) as Number or Null {
+        if (hr == null || zones == null || (zones as Array).size() < 2) { return null; }
+        var z = zones as Array<Number>;
+        if (!isUsable(z)) { return null; }
+        var i = z.size() - 2;
+        while (i > 0 && hr < z[i]) { i -= 1; }
+        return i + 1;
+    }
+
+    //! Strictly ascending, which is the only thing that makes a set of bounds a
+    //! set of zones. The simulator's cycling profile returns
+    //! [128, 153, 179, 204, 230, 185] -- ascending until it is not -- and a walk
+    //! over that reports a threshold heart rate as zone 1.
+    function isUsable(zones as Array<Number>) as Boolean {
+        if (zones.size() < 2) { return false; }
+        for (var k = 1; k < zones.size(); k += 1) {
+            if (zones[k] <= zones[k - 1]) { return false; }
+        }
+        return true;
     }
 }
