@@ -113,6 +113,22 @@ class RideApp extends Application.AppBase {
     public function onTick() as Void {
         if (_state == null) { return; }
 
+        // Apply a downloaded route before anything else this tick, and do
+        // nothing else afterwards: the build is the heaviest work the app does.
+        //
+        // Deleting this line is what made a route impossible to load on the
+        // 2026-08-24 field test (KEV-103). The download completed, the pill
+        // said BUILDING ROUTE, and nothing ever built it, because this is the
+        // only caller of applyPending() in the app.
+        if (_loader != null && (_loader as RouteLoader).hasPending()) {
+            (_loader as RouteLoader).applyPending();
+            // The route just changed underneath every alert. Without this the
+            // old route's off-course state would ring as you "return" to a
+            // route you were never off.
+            if (_alerts != null) { (_alerts as Alerts).reset(); }
+            return;
+        }
+
         // The demo's radar reports through the real ingestion path, so the
         // ribbon draws from Core.Radar exactly as it does on a bike. See
         // DemoRide.RadarWalk for why a painted threat level was not enough.
