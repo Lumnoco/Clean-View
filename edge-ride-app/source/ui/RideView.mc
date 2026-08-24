@@ -740,6 +740,13 @@ class RideView extends WatchUi.MapTrackView {
 
     //! 1-based zone, or null when we cannot say. The walk itself lives in
     //! HrZones so it can be tested against a known array.
+    //! The zone for a given Activity.Info, for telemetry (KEV-100). The view
+    //! already owns the cached profile, and reading it twice from two places
+    //! is how the tone and the screen end up describing different instants.
+    public function hrZone(info as Activity.Info or Null) as Number or Null {
+        return _hrZoneOf(_hrValue(info));
+    }
+
     private function _hrZoneOf(hr as Number or Null) as Number or Null {
         return HrZones.zoneOf(_hrZones(), hr);
     }

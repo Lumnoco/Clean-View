@@ -55,6 +55,12 @@ class RideRecorder {
         _subSport = _knownSubSport(subSport);
     }
 
+    //! Telemetry, or null. Held rather than passed so the session itself never
+    //! leaves this class; see RideLog.attach.
+    private var _log as RideLog or Null = null;
+
+    public function setLog(log as RideLog or Null) as Void { _log = log; }
+
     public function state() as Number { return _state; }
     public function subSport() as Activity.SubSport { return _subSport; }
     public function laps() as Number { return _laps; }
@@ -118,6 +124,11 @@ class RideRecorder {
         }
         if (_session == null) { return; }
 
+        // Developer fields are created on the session and must exist before it
+        // records anything worth having. Guarded inside RideLog: a device that
+        // refuses them still gets a normal ride.
+        if (_log != null) { (_log as RideLog).attach(_session); }
+
         if (!_session.isRecording()) {
             _session.start();
         }
@@ -149,6 +160,8 @@ class RideRecorder {
 
     public function save() as Void {
         if (_session == null) { return; }
+        // Session totals have to be written before the session closes.
+        if (_log != null) { (_log as RideLog).finish(); }
         if (_session.isRecording()) { _session.stop(); }
         _session.save();
         _end(SAVED);

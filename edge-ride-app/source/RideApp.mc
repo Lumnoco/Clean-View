@@ -15,6 +15,7 @@ class RideApp extends Application.AppBase {
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
     private var _radarWalk as DemoRide.RadarWalk or Null;
+    private var _log as RideLog or Null;
     private var _rider as DemoRide.Rider or Null;
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
@@ -35,6 +36,11 @@ class RideApp extends Application.AppBase {
 
         _state = new Core.RideState(_demo);
         _recorder = new RideRecorder(_prop("autoPause", true), _subSport());
+        // Telemetry for the field test (KEV-100). Constructed unconditionally:
+        // it costs nothing until a session exists, and a ride that turns out to
+        // be worth analysing is not one you can go back and instrument.
+        _log = new RideLog();
+        (_recorder as RideRecorder).setLog(_log);
         _alerts = new Alerts({
             :gear        => _prop("alertGearLimit", true),
             // Two switches, because they are alerts about different things: one
@@ -62,6 +68,7 @@ class RideApp extends Application.AppBase {
         _client = new RouteClient(_propStr("proxyUrl", Config.PROXY_URL),
                                   _propStr("proxyToken", Config.PROXY_TOKEN));
         _loader = new RouteLoader(_state, _view);
+        (_loader as RouteLoader).setLog(_log);
 
         // The last downloaded route is replayed from storage on every start,
         // whether or not a proxy is configured and whether or not a phone is in
@@ -141,6 +148,9 @@ class RideApp extends Application.AppBase {
         var info = Activity.getActivityInfo();
         var speed = null;
 
+        // Timed because KEV-67 left the structural cost of the nearest-segment
+        // scan open, and a real route at 1 Hz is the only place it shows.
+        var t0 = System.getTimer();
         if (_rider != null) {
             var at = _rider.step();
             _state.updateFrom(at[0], at[1], _rider.speed());
@@ -149,9 +159,17 @@ class RideApp extends Application.AppBase {
             _state.update(info);
             if (info != null && (info has :currentSpeed)) { speed = info.currentSpeed; }
         }
+        var coreMs = System.getTimer() - t0;
 
         if (_recorder != null) { _recorder.onTick(speed); }
         if (_alerts != null) { _alerts.update(_state, info); }
+
+        if (_log != null) {
+            var log = _log as RideLog;
+            log.record(_state, info, coreMs,
+                       (_view == null) ? null : (_view as RideView).hrZone(info));
+            if (_alerts != null) { log.alerts((_alerts as Alerts).lastEvents()); }
+        }
     }
 
     //! Route list came back from the proxy.

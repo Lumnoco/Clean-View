@@ -53,7 +53,17 @@ class RouteLoader extends RouteListener {
     //! channel there is -- NO ROUTE PROXY and LOADING ROUTES are still styled
     //! identically (KEV-90), so this has to read as different in *words*, not in
     //! colour. Numbered from 1 to match the progress text beside it.
+    //! Telemetry, optional. Route events are the ones most worth having a
+    //! timeline for: a retry at a trailhead and a slow build on a long route
+    //! both look like "it hung" from the saddle.
+    private var _log as RideLog or Null = null;
+
+    public function setLog(log as RideLog or Null) as Void { _log = log; }
+
     public function onRouteRetry(chunk as Number, attempt as Number) as Void {
+        if (_log != null) {
+            (_log as RideLog).retry("chunk=" + chunk + " attempt=" + attempt);
+        }
         if (chunk < 0) {
             _view.setStatus("ROUTE INFO RETRY");
             return;
@@ -69,6 +79,10 @@ class RouteLoader extends RouteListener {
     //! done inside the network callback that delivered the last chunk. Applying
     //! it on the next tick gives that work a callback of its own.
     public function onRouteLoaded(name as String, coords as Array<Numeric>, cues as Array) as Void {
+        if (_log != null) {
+            (_log as RideLog).event("route loaded: " + name + " points="
+                                    + (coords.size() / 2) + " cues=" + cues.size());
+        }
         _pending = coords;
         _pendingCues = cues;
         _view.setStatus("BUILDING ROUTE");
@@ -103,6 +117,7 @@ class RouteLoader extends RouteListener {
     }
 
     public function onRouteError(message as String) as Void {
+        if (_log != null) { (_log as RideLog).event("route error: " + message); }
         // Left on screen rather than cleared: a rider who set off believing a
         // route had loaded would find out at the first junction.
         _view.setStatus(message.toUpper());
