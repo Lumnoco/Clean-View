@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.AntPlus;
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.System;
@@ -13,6 +14,7 @@ class RideApp extends Application.AppBase {
     private var _alerts as Alerts or Null;
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
+    private var _radarWalk as DemoRide.RadarWalk or Null;
     private var _rider as DemoRide.Rider or Null;
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
@@ -48,7 +50,7 @@ class RideApp extends Application.AppBase {
         _view.setDemo(_demo);
 
         if (_demo) {
-            _view.setFakeRadar(Core.THREAT_APPROACHING);
+            _radarWalk = new DemoRide.RadarWalk();
             _view.setFakeGear(5);
             _view.setFakeHeartRate(148);
         }
@@ -94,16 +96,14 @@ class RideApp extends Application.AppBase {
     public function onTick() as Void {
         if (_state == null) { return; }
 
-
-        // Apply a downloaded route before anything else this tick, and do
-        // nothing else afterwards: the build is the heaviest work the app does.
-        if (_loader != null && (_loader as RouteLoader).hasPending()) {
-            (_loader as RouteLoader).applyPending();
-            // The route just changed underneath every alert. Without this the
-            // old route's off-course state would ring as you "return" to a
-            // route you were never off.
-            if (_alerts != null) { (_alerts as Alerts).reset(); }
-            return;
+        // The demo's radar reports through the real ingestion path, so the
+        // ribbon draws from Core.Radar exactly as it does on a bike. See
+        // DemoRide.RadarWalk for why a painted threat level was not enough.
+        if (_radarWalk != null) {
+            var raw = (_radarWalk as DemoRide.RadarWalk).step(System.getTimer());
+            if (raw != null) {
+                _state.ingestRadar(raw as Array<Array>, System.getTimer());
+            }
         }
 
         if (_pendingRouteList) {

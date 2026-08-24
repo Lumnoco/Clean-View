@@ -35,7 +35,6 @@ class RideView extends WatchUi.MapTrackView {
     //! is additionally gated on _demo: a made-up number must not be able to
     //! reach the screen unmarked by any route through this class.
     private var _demo as Boolean = false;
-    private var _fakeRadar as Number = -1;
     private var _fakeGear as Number = -1;
     private var _fakeSpeed as Float or Null = null;
     private var _fakeHr as Number = -1;
@@ -61,9 +60,6 @@ class RideView extends WatchUi.MapTrackView {
         _demo = demo;
     }
 
-    public function setFakeRadar(level as Number) as Void {
-        _fakeRadar = level;
-    }
 
     public function setFakeGear(index as Number) as Void {
         _fakeGear = index;
@@ -192,9 +188,13 @@ class RideView extends WatchUi.MapTrackView {
     private function _worstThreat() as Number {
         var worst = _state.radarWorst();
         if (worst != null) { return worst; }
-        // No radar reporting. Fall back to the demo value if one is armed,
-        // otherwise -1, which the ribbon paints grey rather than green.
-        return (_demo && _fakeRadar >= 0) ? _fakeRadar : -1;
+        // No radar reporting: -1, which the ribbon paints as broken dashes
+        // rather than green. The demo used to override this with a painted
+        // threat level, which meant this branch -- and the dashes -- could not
+        // be reached with the demo on, so the state went unrendered for months
+        // (KEV-86). The demo now feeds Core.Radar itself and goes genuinely
+        // silent for part of its cycle.
+        return -1;
     }
 
     //! The pill stack, top-left of the map: the things that are wrong, or not
