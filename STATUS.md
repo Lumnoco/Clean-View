@@ -3,16 +3,20 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 195 device tests and 75 proxy tests pass.
+to `main`. 201 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
-**Do not discard a ride: it crashes** (KEV-101, reported 2026-08-23 evening,
-not yet traced). Save rides instead and delete the unwanted ones in Garmin
-Connect -- the same asymmetry KEV-64 argues for, since an unwanted FIT costs
-five seconds and a lost one is gone. **If it does crash, pull `CIQ_LOG` before
-touching anything**; KEV-95 is still open only because nobody captured the
-trace.
+**The first field test happened on 2026-08-24 and both rides were lost.**
+Saving crashed the app, twice; so did discarding. The trace named it:
+telemetry (KEV-100) kept its `FitContributor` fields after the session closed,
+and the tick a second later wrote into them. Fixed in `7a8f0d0` and `547e2e1`,
+covered by tests that fail without the fix -- but **saving a ride has still
+never worked on hardware**, so that is the first thing to prove next time out.
+
+A route could not be loaded either (KEV-103), which is unrelated and still
+open: the same route loads fine in the simulator against the live proxy, so
+the difference is the BLE transport through Connect Mobile.
 
 
 **Look at the ride menu's new Sport item before you ride** (KEV-55). It has
@@ -269,6 +273,14 @@ Garmin SDK exposes no turn manoeuvre types at all.
   rising triple for a vehicle closing. Distinguishable in principle; nobody has
   heard them at 40 km/h.
 
+- **`try`/`catch` does not make a call safe.** Monkey C distinguishes
+  `Exception` from `Error`, and a bare `catch (e)` catches only the first.
+  `setData` on a dead `FitContributor.Field` raises **Error: Invalid Value**,
+  which sailed straight through the `try/catch` written specifically to contain
+  it and took two rides with it (KEV-102). Anywhere the code says "wrapped, so
+  it can never hurt the ride", that claim is only true for Exceptions. **The
+  only reliable guard is not making the call** -- check the precondition rather
+  than catching the consequence.
 - **Never call `WatchUi.requestUpdate()` on a MapView.** The SDK drives
   `onUpdate()` at 1 Hz already; forcing a second repaint exhausts the tile
   pipeline and the map silently paints its empty state over everything.
