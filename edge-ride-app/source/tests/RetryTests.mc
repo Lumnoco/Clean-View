@@ -84,11 +84,18 @@ class FakeTransport extends RouteTransport {
         return (urls.size() == 0) ? "" : urls[urls.size() - 1];
     }
 
-    //! Stand in for the backoff elapsing.
-    public function fireRetry() as Void {
+    //! Run whatever was scheduled. This file's substitute for time passing.
+    public function fireTimer() as Void {
         var cb = _pending;
         _pending = null;
         if (cb != null) { cb.invoke(); }
+    }
+
+    //! Stand in for the backoff elapsing. Named for the retry because that is
+    //! what it means here; CacheTests uses fireTimer for the same mechanism
+    //! stepping a cached load.
+    public function fireRetry() as Void {
+        fireTimer();
     }
 }
 
@@ -97,6 +104,10 @@ function _retryClient(listener as RetryCapture, fake as FakeTransport,
                       chunks as Number) as RouteClient {
     var client = new RouteClient("http://proxy.test", "test-token");
     client.setTransport(fake);
+    // A fake store as well as a fake network: a successful download now writes
+    // itself to Application.Storage, and a test suite must not leave a route on
+    // the simulator's disk for the next run to trip over.
+    client.setCache(new RouteCache(new FakeStore()));
     client.load(1, listener);
     client.onMeta(200, { "chunks" => chunks, "name" => "Fixture", "cues" => [] });
     return client;
@@ -285,6 +296,7 @@ function retry_coversTheManifestToo(logger as Test.Logger) as Boolean {
     var fake = new FakeTransport();
     var client = new RouteClient("http://proxy.test", "test-token");
     client.setTransport(fake);
+    client.setCache(new RouteCache(new FakeStore()));
     client.load(1, cap);
 
     client.onMeta(_RETRY_DROPPED, null);

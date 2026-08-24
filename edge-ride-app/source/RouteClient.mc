@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.StringUtil;
@@ -15,6 +16,11 @@ import Toybox.Timer;
 //! already fetched survive a retry: a 200 km route is many BLE round trips
 //! through a phone, and one transient -104 used to discard all of them and send
 //! the rider back to the picker to start again.
+//!
+//! A completed download is also written to `Application.Storage` as the base64
+//! chunks that arrived, and `loadFromCache` replays them with no network and no
+//! proxy configured at all. That is the trailhead case, which is the normal
+//! case on gravel rather than the exception. See RouteCache.
 class RouteClient {
 
     //! Bytes per encoded point: int32 lat, int32 lon, int16 elevation.
@@ -46,6 +52,21 @@ class RouteClient {
     const STAGE_META = 1;
     const STAGE_CHUNK = 2;
 
+    //! Replaying the cache. Nothing is outstanding and nothing is retried:
+    //! storage either has the chunk or it does not.
+    const STAGE_CACHE = 3;
+
+    //! Gap between cached chunks, in milliseconds.
+    //!
+    //! Not zero, and not a loop. Decoding a whole route in one callback is the
+    //! exact shape the Connect IQ watchdog kills -- it is why RouteLoader has
+    //! applyPending at all -- so a cached load decodes one chunk per callback,
+    //! which is precisely the watchdog profile the network path already has and
+    //! which a real 102 km route is known to survive. The cost is that a replay
+    //! takes chunks x 50 ms; at ~30 chunks that is under two seconds, standing
+    //! still, before a ride that has not started.
+    const CACHE_STEP_MS = 50;
+
     private var _base as String;
     private var _token as String;
 
@@ -64,6 +85,9 @@ class RouteClient {
     //! The network and the clock, behind one seam. See RouteTransport.
     private var _transport as RouteTransport = new RouteTransport();
 
+    //! Persistence, behind another. See RouteCache.
+    private var _cache as RouteCache = new RouteCache(new RouteStore());
+
     public function initialize(baseUrl as String, token as String) {
         _base = baseUrl;
         _token = token;
@@ -75,6 +99,11 @@ class RouteClient {
     //! every caller in the app wants the real one.
     public function setTransport(transport as RouteTransport) as Void {
         _transport = transport;
+    }
+
+    //! Swap in a cache over a fake store. Only the tests call this.
+    public function setCache(cache as RouteCache) as Void {
+        _cache = cache;
     }
 
     public function isConfigured() as Boolean {
@@ -219,6 +248,20 @@ class RouteClient {
             fail("route has no points");
             return;
         }
+
+        // The old cached route dies here, before a single new chunk is written.
+        //
+        // Deliberately destructive, and it is the one place this design costs
+        // the rider something: a download that fails at chunk 3 leaves them
+        // with no cache at all rather than yesterday's route. Keeping both
+        // would mean two routes' worth of storage for a device that carries one
+        // route per ride, and the alternative -- new chunks over old ones under
+        // a manifest still claiming the old route -- is a route spliced from
+        // two downloads, which looks plausible on the map and is wrong
+        // everywhere. Losing a route the rider has just said they do not want
+        // to ride is the cheaper failure, and it is a loud one: the pill says
+        // why the download failed.
+        _cache.beginSave(_routeId, _name, _chunks, (_cues == null) ? [] : _cues as Array);
         nextChunk();
     }
 
@@ -260,16 +303,94 @@ class RouteClient {
             return;
         }
 
+        // Written as it arrives, not buffered to the end: holding every chunk's
+        // base64 in RAM alongside the coordinates it decoded to is roughly a
+        // second copy of the route, and memory during decode is the constraint
+        // that forced chunking in the first place.
+        _cache.putChunk(_chunk, data as String);
+
         _chunk += 1;
         if (_chunk < _chunks) {
             nextChunk();
             return;
         }
 
+        // Manifest last, so a cache entry never exists without its chunks. An
+        // interrupted download leaves orphaned chunks and no manifest, and an
+        // orphan is never read -- the next beginSave overwrites it.
+        _cache.commit();
+
         var listener = _listener;
         _listener = null;
         _stage = STAGE_IDLE;
         listener.onRouteLoaded(_name, _coords, (_cues == null) ? [] : _cues as Array);
+    }
+
+    // -- cached route ---------------------------------------------------------
+
+    //! Load the last completed download from storage. No network, no phone, no
+    //! proxy URL: this is the only path that works standing at a trailhead.
+    //!
+    //! Returns false when there is nothing cached, or when a download is
+    //! already running -- the caller can then say so rather than waiting on a
+    //! callback that will never come.
+    public function loadFromCache(listener as RouteListener) as Boolean {
+        if (_listener != null) { return false; }
+
+        var m = _cache.manifest();
+        if (m == null) { return false; }
+
+        var d = m as Dictionary;
+        _chunks = numberOf(d[CACHE_F_CHUNKS], 0);
+        if (_chunks <= 0) { return false; }
+
+        _listener = listener;
+        _routeId = numberOf(d[CACHE_F_ID], 0);
+        _name = (d[CACHE_F_NAME] instanceof Lang.String)
+            ? d[CACHE_F_NAME] as String : "Route";
+        var cues = d[CACHE_F_CUES];
+        _cues = (cues instanceof Lang.Array) ? cues as Array : [];
+        _chunk = 0;
+        _coords = [] as Array<Numeric>;
+        _stage = STAGE_CACHE;
+        _attempt = 0;
+
+        listener.onRouteFromCache(_name);
+        _transport.after(CACHE_STEP_MS, method(:onCacheStep));
+        return true;
+    }
+
+    //! Decode one cached chunk and schedule the next. Public because method().
+    public function onCacheStep() as Void {
+        var pending = _listener;
+        if (pending == null || _stage != STAGE_CACHE) { return; }
+
+        var b64 = _cache.chunk(_chunk);
+        if (!(b64 instanceof Lang.String) || !decodeInto(b64 as String)) {
+            // A manifest whose chunks will not decode is a cache that has been
+            // truncated or corrupted, and no amount of asking again fixes it --
+            // the same rule onChunk applies to an unparseable 200. Drop it, so
+            // the next start does not spend two seconds rediscovering this.
+            _cache.clear();
+            fail("cached route unreadable");
+            return;
+        }
+
+        _chunk += 1;
+        if (_chunk < _chunks) {
+            pending.onRouteProgress(_chunk, _chunks);
+            _transport.after(CACHE_STEP_MS, method(:onCacheStep));
+            return;
+        }
+
+        _listener = null;
+        _stage = STAGE_IDLE;
+        pending.onRouteLoaded(_name, _coords, (_cues == null) ? [] : _cues as Array);
+    }
+
+    //! Whether a start with no signal would find anything to load.
+    public function hasCachedRoute() as Boolean {
+        return _cache.manifest() != null;
     }
 
     //! Whether re-sending could plausibly produce a different answer.
@@ -411,6 +532,159 @@ class RouteTransport {
     }
 }
 
+// -- the cache ---------------------------------------------------------------
+
+//! Manifest fields. Module-level rather than class constants so that reading
+//! one does not depend on Monkey C's rules for static member access.
+const CACHE_F_ID = "id";
+const CACHE_F_NAME = "name";
+const CACHE_F_CHUNKS = "chunks";
+const CACHE_F_CUES = "cues";
+
+//! Storage keys. Short on purpose: the key is stored alongside every value.
+const CACHE_K_MANIFEST = "rc.m";
+const CACHE_K_CHUNK = "rc.c";
+
+//! `Application.Storage`, behind one seam, so the cache can be tested without
+//! one -- the same reasoning as RouteTransport, and for the same reason: the
+//! interesting behaviour here is *ordering* (what exists after an interrupted
+//! save), which a test can only drive if it can watch every write.
+//!
+//! Deliberately thin, and it swallows write failures. Storage is finite and
+//! `setValue` can refuse; a rider whose download succeeded must not be told it
+//! failed because there was no room to remember it.
+class RouteStore {
+
+    public function initialize() {}
+
+    public function get(key as String) as Object or Null {
+        try {
+            return Application.Storage.getValue(key);
+        } catch (e) {
+            // Treated as "nothing cached". A store that cannot be read must
+            // cost the rider a cached route, never the ride.
+            return null;
+        }
+    }
+
+    //! @return false if the value could not be stored.
+    public function put(key as String, value as Object) as Boolean {
+        try {
+            Application.Storage.setValue(key, value as Application.PropertyValueType);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    public function remove(key as String) as Void {
+        try {
+            Application.Storage.deleteValue(key);
+        } catch (e) {
+            // Nothing useful to do, and nothing depends on it: a key that
+            // refuses to be deleted is one whose manifest is already gone.
+        }
+    }
+}
+
+//! One route, kept across app starts.
+//!
+//! **Base64 chunks, not decoded coordinates.** A 102 km route is ~24,000
+//! Doubles once decoded; putting that array into Storage means materialising
+//! the whole of it in one callback on the way back out, which is exactly the
+//! shape the watchdog kills, on top of costing about eight bytes a number.
+//! The chunks that arrived are already the compact form -- 5336 characters per
+//! 400 points -- and replaying them goes through the same `decodeInto` the
+//! network path uses, one chunk per callback, so the cached load has the
+//! watchdog profile that a real 102 km route is already known to survive. The
+//! cache is therefore a recording of the wire, not a second representation of
+//! a route that could drift from it.
+//!
+//! **One route.** Not an LRU of several: Connect IQ does not expose how much
+//! room is left, so any eviction policy would be guesswork whose failure
+//! arrives mid-download at a trailhead. A rider carries one route per ride.
+//!
+//! **Invalidation is the rider, not a timestamp.** A route edited in
+//! RideWithGPS after it was cached cannot be detected without asking the proxy,
+//! and if the proxy can be asked then this is not the case the cache exists
+//! for. So a cached route is never silently preferred: any fresh download
+//! overwrites it, and RouteLoader keeps CACHED ROUTE on the pill for as long as
+//! a cached one is the route being ridden, so "this may be yesterday's line" is
+//! on screen rather than inferred.
+class RouteCache {
+
+    private var _store as RouteStore;
+
+    private var _id as Number = 0;
+    private var _name as String = "";
+    private var _chunks as Number = 0;
+    private var _cues as Array = [] as Array;
+
+    //! Set when a write has failed. The rest of the save is then skipped rather
+    //! than half-done, so no manifest can be committed over missing chunks.
+    private var _broken as Boolean = false;
+
+    public function initialize(store as RouteStore) {
+        _store = store;
+    }
+
+    private function chunkKey(index as Number) as String {
+        return CACHE_K_CHUNK + index.toString();
+    }
+
+    //! Read the manifest, or null when nothing complete is stored.
+    public function manifest() as Dictionary or Null {
+        var v = _store.get(CACHE_K_MANIFEST);
+        return (v instanceof Lang.Dictionary) ? v as Dictionary : null;
+    }
+
+    public function chunk(index as Number) as Object or Null {
+        return _store.get(chunkKey(index));
+    }
+
+    //! Start a new entry. Drops the previous one *first*, manifest before
+    //! chunks, so that at no instant does a readable manifest point at chunks
+    //! that are about to be overwritten.
+    public function beginSave(id as Number, name as String, chunks as Number,
+                              cues as Array) as Void {
+        clear();
+        _id = id;
+        _name = name;
+        _chunks = chunks;
+        _cues = cues;
+        _broken = false;
+    }
+
+    public function putChunk(index as Number, b64 as String) as Void {
+        if (_broken) { return; }
+        if (!_store.put(chunkKey(index), b64)) { _broken = true; }
+    }
+
+    //! Publish the entry. After this, and only after this, it can be read back.
+    public function commit() as Void {
+        if (_broken || _chunks <= 0) { return; }
+        _store.put(CACHE_K_MANIFEST, {
+            CACHE_F_ID => _id,
+            CACHE_F_NAME => _name,
+            CACHE_F_CHUNKS => _chunks,
+            CACHE_F_CUES => _cues
+        });
+    }
+
+    //! Forget the cached route. Manifest first: after that line nothing will
+    //! read the chunks, however the rest of this goes.
+    public function clear() as Void {
+        var m = manifest();
+        _store.remove(CACHE_K_MANIFEST);
+        if (m == null) { return; }
+        var n = (m as Dictionary)[CACHE_F_CHUNKS];
+        if (!(n instanceof Lang.Number)) { return; }
+        for (var i = 0; i < n as Number; i += 1) {
+            _store.remove(chunkKey(i));
+        }
+    }
+}
+
 //! Implemented by whoever asked for a route.
 //!
 //! A base class rather than an interface: Monkey C has no `interface` keyword.
@@ -429,6 +703,13 @@ class RouteListener {
     //!
     //! @param chunk the chunk being retried, or -1 for the manifest
     public function onRouteRetry(chunk as Number, attempt as Number) as Void {}
+
+    //! The route about to be delivered came from storage, not from the proxy.
+    //!
+    //! Announced rather than left implicit: a cached route may have been edited
+    //! in RideWithGPS since it was downloaded, and the device has no way to
+    //! know. The rider should be able to see which line they are following.
+    public function onRouteFromCache(name as String) as Void {}
 
     //! @param coords interleaved [lat, lon, elevation, ...]
     public function onRouteLoaded(name as String, coords as Array<Numeric>, cues as Array) as Void {}

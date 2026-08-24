@@ -16,8 +16,34 @@ class RouteLoader extends RouteListener {
         _view = view;
     }
 
+    //! True while the route being loaded, or already loaded, came from storage.
+    private var _cached as Boolean = false;
+
+    //! A fresh download is starting, so the route is about to stop being a
+    //! cached one. Called by whoever drives RouteClient.load; there is no
+    //! listener callback for "a download began", and inventing one whose only
+    //! job is to clear a flag would be worse than saying it here.
+    public function beginDownload() as Void {
+        _cached = false;
+    }
+
+    //! Whether the route currently on the map came from the cache.
+    public function isCached() as Boolean {
+        return _cached;
+    }
+
+    //! A cached load has begun. Cleared by the next fresh download.
+    public function onRouteFromCache(name as String) as Void {
+        _cached = true;
+        _view.setStatus("CACHED ROUTE");
+    }
+
     public function onRouteProgress(chunk as Number, total as Number) as Void {
-        _view.setStatus("ROUTE " + (chunk + 1).toString() + "/" + total.toString());
+        // A cached load is not a download and should not read as one -- the
+        // rider is owed the difference, because a cached line may have been
+        // edited in RideWithGPS since. Same shape, different word.
+        var what = _cached ? "CACHED " : "ROUTE ";
+        _view.setStatus(what + (chunk + 1).toString() + "/" + total.toString());
     }
 
     //! Say a retry is happening, rather than leaving the progress text frozen.
@@ -67,7 +93,12 @@ class RouteLoader extends RouteListener {
         // and costs watchdog budget we do not have.
         _state.loadRouteWithElevation(coords, { :decimate => false });
         _state.loadCues((cues == null) ? [] : cues as Array);
-        _view.setStatus(null);
+
+        // A cached route keeps its pill for the whole ride. The device cannot
+        // tell whether the line was edited in RideWithGPS after it was cached,
+        // so the honest thing is to keep saying where it came from rather than
+        // clear the pill and let it pass for a fresh download.
+        _view.setStatus(_cached ? "CACHED ROUTE" : null);
         return true;
     }
 
