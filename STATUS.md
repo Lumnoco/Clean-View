@@ -3,9 +3,17 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 193 device tests and 75 proxy tests pass.
+to `main`. 195 device tests and 75 proxy tests pass.
 
 ## Immediate next action
+
+**Do not discard a ride: it crashes** (KEV-101, reported 2026-08-23 evening,
+not yet traced). Save rides instead and delete the unwanted ones in Garmin
+Connect -- the same asymmetry KEV-64 argues for, since an unwanted FIT costs
+five seconds and a lost one is gone. **If it does crash, pull `CIQ_LOG` before
+touching anything**; KEV-95 is still open only because nobody captured the
+trace.
+
 
 **Look at the ride menu's new Sport item before you ride** (KEV-55). It has
 never been rendered -- screen capture went intermittent again before I could
@@ -25,6 +33,20 @@ at all eight compass points. **That is the argument for rendering a UI change
 before trusting it**, and it is worth remembering the next time a change looks
 too small to look at. Everything below the bench line is unproven, and the recording
 lifecycle has still never recorded a real ride.
+
+**Planned for 2026-08-24: an out-and-back, no route on the way out, route
+loaded at the turnaround for the way home.** Two cautions, both measured rather
+than guessed (see KEV-47):
+
+- **Make the loaded route the homeward leg only, or load the full route before
+  setting off.** Loading a whole out-and-back *at the turnaround* is the KEV-62
+  geometry entered at its worst point. `midride_loadingAtTheTurnaroundTracksTheWayHome`
+  says core handles it -- remaining fell 656 m to 0 with no step backwards --
+  but that is a clean fixture with 1.6 m between the legs and no GPS noise.
+- **Loading a route mid-ride is the heaviest work the app does**, and it is the
+  path KEV-95's unexplained crash was on, with an hour of recording at stake.
+  Safer: stop and save the outbound ride, load the route, start a second ride
+  home. Two activities, nothing at risk.
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
 Connect and forwards to Strava, *before* trusting it with a ride you care about.
