@@ -2,8 +2,8 @@
 
 Last updated 2026-08-24. Read this first when picking the project back up.
 
-**Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 225 device tests and 75 proxy tests pass.
+**Branch: `review-fixes-pre-ride`.** Not merged to `main`. 228 device tests and
+75 proxy tests pass. One commit (KEV-67) is ahead of origin.
 
 ## Immediate next action
 
@@ -123,11 +123,6 @@ clipping the clock.
   no trace captured. `RideView._fit` was the prime suspect and has been
   hardened, but that is a plausible fix, not a confirmed one. **If it happens
   again, capture the trace before touching anything** (see below).
-- **KEV-67 -- `locate()` is still 30 ms/call off course**, down from a measured
-  67. The remaining waste is structural: the full scan reruns from scratch
-  every tick even though the rider moved three metres and the previous match is
-  still right. Fixing that changes *when* rescans happen, which touches the
-  KEV-62 out-and-back guards, so it wants doing deliberately.
 - **KEV-73/74 were not done**, but there *is* something to start from. The
   agent hit the spend limit before committing; its uncommitted work was
   recovered onto `wip/kev-73-74-gear-hr-in-ridestate` (see below). This file
@@ -251,6 +246,13 @@ Everything here is a question only a moving bike answers.
   `Application.Storage`, on the simulator or on device.** The two questions a
   bike answers: does a 102 km route actually fit in the store, and does
   replaying ~30 chunks at 50 ms each stay under the watchdog on real hardware.
+- **`locate()` off course (KEV-67), now 5.7 ms/call** in the simulator, down
+  from 67.1 and then 30.4. The full scan no longer reruns every tick: it fires
+  when the local match gets 1.5x worse than its best since the last scan, and
+  once every ten off-course updates as the safety net. Every number is host
+  timing -- no ride has loaded a route yet, so `locate()` has never run on the
+  Edge at all. `core_ms` on a ride that goes off a loaded route is what settles
+  it.
 - The off-course band as a *sound* and on a real ride. It renders correctly
   (KEV-80) but has never been triggered by an actual departure from a route.
 - Every button.
