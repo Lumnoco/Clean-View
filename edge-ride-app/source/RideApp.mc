@@ -19,8 +19,7 @@ class RideApp extends Application.AppBase {
     private var _rider as DemoRide.Rider or Null;
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
-    private var _pendingRouteList as Boolean = false;
-    private var _pendingCachedRoute as Boolean = false;
+    private var _ticker as RideTick or Null;
     private var _demo as Boolean = false;
 
     public function initialize() {
@@ -77,13 +76,24 @@ class RideApp extends Application.AppBase {
         // one case it could not serve. Deferred to the first tick with the
         // route list, for the same reason -- and skipped in demo, which walks
         // its own built-in route.
-        _pendingCachedRoute = !_demo;
+        _ticker = new RideTick({
+            :state     => _state,
+            :recorder  => _recorder,
+            :alerts    => _alerts,
+            :log       => _log,
+            :loader    => _loader,
+            :view      => _view,
+            :radarWalk => _radarWalk,
+            :client    => _client,
+            :onRoutes  => method(:onRoutes)
+        });
+        if (!_demo) { (_ticker as RideTick).requestCachedRoute(); }
 
         if ((_client as RouteClient).isConfigured()) {
             // Deferred to the first tick, not started here: a web request from
             // getInitialView runs before the view is on screen and the app is
             // fully started, which takes the app down with a Connect IQ error.
-            _pendingRouteList = true;
+            (_ticker as RideTick).requestRouteList();
             _view.setStatus("LOADING ROUTES");
         } else if (_demo) {
             // No proxy, but the demo is armed: walk the built-in route so the
@@ -91,6 +101,7 @@ class RideApp extends Application.AppBase {
             _state.loadRoute(DemoRide.coords(), null);
             _rider = new DemoRide.Rider(7.5);
             _view.setFakeSpeed(_rider.speed());
+            (_ticker as RideTick).setRider(_rider as DemoRide.Rider);
         } else {
             // No proxy and no demo. Say so plainly: the app is still useful as
             // a recorder, and inventing a route to look busy would be worse.
@@ -104,100 +115,21 @@ class RideApp extends Application.AppBase {
         return [_view, new RideDelegate(_recorder)];
     }
 
-    //! One hertz: feed core and the recorder.
+    //! One hertz.
     //!
     //! Deliberately does NOT call requestUpdate(). The SDK already drives
     //! onUpdate() at 1Hz for map views, and forcing a second repaint on top of
     //! that exhausts the tile pipeline -- the map renders for a few seconds and
     //! then paints its empty state over everything.
+    //!
+    //! The decisions live in RideTick, where a test can reach them. This method
+    //! is the shell: the timer and Activity.Info are the two things only the
+    //! SDK can provide, and everything else was moved out after a deleted line
+    //! here cost the field test its route (KEV-103, KEV-104). Keep it this
+    //! short, so the next missing line is obvious in a diff.
     public function onTick() as Void {
-        if (_state == null) { return; }
-
-        // Apply a downloaded route before anything else this tick, and do
-        // nothing else afterwards: the build is the heaviest work the app does.
-        //
-        // Deleting this line is what made a route impossible to load on the
-        // 2026-08-24 field test (KEV-103). The download completed, the pill
-        // said BUILDING ROUTE, and nothing ever built it, because this is the
-        // only caller of applyPending() in the app.
-        if (_loader != null && (_loader as RouteLoader).hasPending()) {
-            (_loader as RouteLoader).applyPending();
-            // The route just changed underneath every alert. Without this the
-            // old route's off-course state would ring as you "return" to a
-            // route you were never off.
-            if (_alerts != null) { (_alerts as Alerts).reset(); }
-            return;
-        }
-
-        // The demo's radar reports through the real ingestion path, so the
-        // ribbon draws from Core.Radar exactly as it does on a bike. See
-        // DemoRide.RadarWalk for why a painted threat level was not enough.
-        if (_radarWalk != null) {
-            var raw = (_radarWalk as DemoRide.RadarWalk).step(System.getTimer());
-            if (raw != null) {
-                _state.ingestRadar(raw as Array<Array>, System.getTimer());
-            }
-        }
-
-        if (_pendingCachedRoute) {
-            _pendingCachedRoute = false;
-            try {
-                (_client as RouteClient).loadFromCache(_loader as RouteLoader);
-            } catch (e) {
-                // A cache that will not read must never cost the rider the
-                // ride. Silent on purpose: the pill belongs to the route list,
-                // and "there was nothing cached" is the ordinary case anyway.
-            }
-        }
-
-        if (_pendingRouteList) {
-            _pendingRouteList = false;
-            try {
-                (_client as RouteClient).listRoutes(method(:onRoutes));
-            } catch (e) {
-                // Never let a route problem take the ride down: the rest of the
-                // app is useful without one.
-                (_view as RideView).setStatus("ROUTE LIST FAILED");
-            }
-        }
-
-        var info = Activity.getActivityInfo();
-        var speed = null;
-
-        // Timed because KEV-67 left the structural cost of the nearest-segment
-        // scan open, and a real route at 1 Hz is the only place it shows.
-        var t0 = System.getTimer();
-        if (_rider != null) {
-            var at = _rider.step();
-            _state.updateFrom(at[0], at[1], _rider.speed());
-            speed = _rider.speed();
-        } else {
-            _state.update(info);
-            if (info != null && (info has :currentSpeed)) { speed = info.currentSpeed; }
-        }
-        var coreMs = System.getTimer() - t0;
-
-        if (_recorder != null) { _recorder.onTick(speed); }
-        if (_alerts != null) { _alerts.update(_state, info); }
-
-        // Only sample while a ride is actually open.
-        //
-        // The field test crashed here: save closed the session, this tick ran a
-        // second later, and setData on a field belonging to the closed session
-        // threw Invalid Value. RideLog.detach() now clears the fields when the
-        // ride ends, and this is the second line of defence -- the write is not
-        // attempted at all unless there is a session to write to.
-        //
-        // Belt and braces on purpose, because the try/catch inside RideLog is
-        // not the safety net it looks like: "Invalid Value" is an Error, not an
-        // Exception, and a bare catch does not see it. The only reliable guard
-        // is not making the call.
-        if (_log != null && _recorder != null && (_recorder as RideRecorder).hasRide()) {
-            var log = _log as RideLog;
-            log.record(_state, info, coreMs,
-                       (_view == null) ? null : (_view as RideView).hrZone(info));
-            if (_alerts != null) { log.alerts((_alerts as Alerts).lastEvents()); }
-        }
+        if (_ticker == null) { return; }
+        (_ticker as RideTick).tick(Activity.getActivityInfo());
     }
 
     //! Route list came back from the proxy.
