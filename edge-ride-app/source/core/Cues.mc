@@ -135,8 +135,19 @@ module Core {
             return _type[j];
         }
 
+        //! Guarded on `_travelled` as well as `_idx`, exactly as `nextDistance`
+        //! and `nextType` are (KEV-105).
+        //!
+        //! It was not, and the three disagreed on screen: with a route loaded
+        //! and no fix yet, the band drew "NEXT TURN -- Wall Street" -- no
+        //! arrow, no distance, and a confident street name. Naming the road you
+        //! are to turn onto while admitting you cannot say where it is is worse
+        //! than saying nothing, which is the same argument the comment above
+        //! `nextAt` makes about the arrow, and the same bug KEV-66 was one
+        //! layer up. The view should not have to re-derive that the three
+        //! fields belong together.
         public function nextName() as String or Null {
-            if (_idx < 0) { return null; }
+            if (_idx < 0 || _travelled == null) { return null; }
             var n = _name[_idx];
             return (n.length() > 0) ? n : null;
         }
