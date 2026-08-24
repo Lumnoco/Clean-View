@@ -94,6 +94,7 @@ class RideApp extends Application.AppBase {
     public function onTick() as Void {
         if (_state == null) { return; }
 
+
         // Apply a downloaded route before anything else this tick, and do
         // nothing else afterwards: the build is the heaviest work the app does.
         if (_loader != null && (_loader as RouteLoader).hasPending()) {
@@ -286,7 +287,8 @@ class RideDelegate extends WatchUi.BehaviorDelegate {
     }
 
     public function onMenu() as Boolean {
-        WatchUi.pushView(RideMenu.build(RideMenu.routesReady()), new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
+        WatchUi.pushView(RideMenu.build(RideMenu.routesReady(), _recorder),
+                         new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
         return true;
     }
 

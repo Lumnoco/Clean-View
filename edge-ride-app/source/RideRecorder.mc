@@ -48,15 +48,15 @@ class RideRecorder {
     //! ride, which is why it is set in the constructor and why `_end()` does
     //! not clear it: the rider who chose gravel chose it for today, not for one
     //! session. It cannot change once a session exists -- see setSubSport().
-    private var _subSport as Number = Activity.SUB_SPORT_ROAD;
+    private var _subSport as Activity.SubSport = Activity.SUB_SPORT_ROAD;
 
-    public function initialize(autoPause as Boolean, subSport as Number) {
+    public function initialize(autoPause as Boolean, subSport as Number or Activity.SubSport) {
         _autoPauseEnabled = autoPause;
         _subSport = _knownSubSport(subSport);
     }
 
     public function state() as Number { return _state; }
-    public function subSport() as Number { return _subSport; }
+    public function subSport() as Activity.SubSport { return _subSport; }
     public function laps() as Number { return _laps; }
     public function isAutoPaused() as Boolean { return _autoPaused; }
 
@@ -72,7 +72,7 @@ class RideRecorder {
     //! The window is therefore: before the first start(), or after a save or a
     //! discard. That is enough for a settings screen (KEV-54) to drive this
     //! without the screen having to know the recorder's internals.
-    public function setSubSport(subSport as Number) as Boolean {
+    public function setSubSport(subSport as Number or Activity.SubSport) as Boolean {
         if (_session != null) { return false; }
         _subSport = _knownSubSport(subSport);
         return true;
@@ -83,7 +83,7 @@ class RideRecorder {
     //! A stale or corrupt property must not reach `createSession()`: the FIT is
     //! the entire output of a ride, and the failure mode is silent until Strava
     //! has already taken the file.
-    private function _knownSubSport(subSport as Number) as Number {
+    private function _knownSubSport(subSport as Number or Activity.SubSport) as Activity.SubSport {
         if (subSport == Activity.SUB_SPORT_GRAVEL_CYCLING) {
             return Activity.SUB_SPORT_GRAVEL_CYCLING;
         }

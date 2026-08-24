@@ -433,3 +433,61 @@ function recorder_lostFixDoesNotResume(logger as Test.Logger) as Boolean {
     r.discard();
     return true;
 }
+
+// -- KEV-55: what the FIT says the ride was -----------------------------------
+
+//! The whole point of the issue: not everything is gravel.
+(:test)
+function recorder_recordsTheSportItWasGiven(logger as Test.Logger) as Boolean {
+    var road = new RideRecorder(true, Activity.SUB_SPORT_ROAD);
+    Test.assertEqualMessage(road.subSport(), Activity.SUB_SPORT_ROAD, "road stays road");
+
+    var gravel = new RideRecorder(true, Activity.SUB_SPORT_GRAVEL_CYCLING);
+    Test.assertEqualMessage(gravel.subSport(), Activity.SUB_SPORT_GRAVEL_CYCLING,
+                            "and gravel stays gravel");
+    return true;
+}
+
+//! A stale or corrupt property must never reach createSession(). The FIT is the
+//! entire output of a ride and this failure is silent until Strava has the file.
+(:test)
+function recorder_anUnknownSportBecomesRoad(logger as Test.Logger) as Boolean {
+    Test.assertEqualMessage(new RideRecorder(true, 9999).subSport(),
+                            Activity.SUB_SPORT_ROAD, "nonsense coerces to road");
+    Test.assertEqualMessage(new RideRecorder(true, -1).subSport(),
+                            Activity.SUB_SPORT_ROAD, "including a negative");
+    // Not gravel: gravel is a deliberate choice, never a fallback.
+    Test.assertMessage(new RideRecorder(true, 9999).subSport()
+                       != Activity.SUB_SPORT_GRAVEL_CYCLING,
+                       "and the fallback is never the narrower surface");
+    return true;
+}
+
+//! Before a ride, the choice is live.
+(:test)
+function recorder_sportCanBeChosenBeforeTheRide(logger as Test.Logger) as Boolean {
+    var r = _rec(true);
+    Test.assertMessage(r.setSubSport(Activity.SUB_SPORT_GRAVEL_CYCLING),
+                       "changing sport before a ride must be allowed");
+    Test.assertEqualMessage(r.subSport(), Activity.SUB_SPORT_GRAVEL_CYCLING, "and take effect");
+    return true;
+}
+
+//! And after one ends, for the next ride.
+//!
+//! This is the counterpart to _end() deliberately *not* clearing the sub-sport:
+//! the rider who chose gravel chose it for today, not for one session, so it
+//! persists across a save -- but it must still be changeable afterwards.
+(:test)
+function recorder_sportSurvivesASaveAndCanStillBeChanged(logger as Test.Logger) as Boolean {
+    var r = new RideRecorder(true, Activity.SUB_SPORT_GRAVEL_CYCLING);
+    r.start();
+    r.save();
+    Test.assertEqualMessage(r.subSport(), Activity.SUB_SPORT_GRAVEL_CYCLING,
+                            "the choice is for the day, not for one session");
+
+    Test.assertMessage(r.setSubSport(Activity.SUB_SPORT_ROAD),
+                       "and the next ride can be a different one");
+    Test.assertEqualMessage(r.subSport(), Activity.SUB_SPORT_ROAD, "which takes effect");
+    return true;
+}
