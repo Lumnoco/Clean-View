@@ -19,7 +19,11 @@ class RideView extends WatchUi.MapTrackView {
     //! How far ahead the band goes loud. STATUS.md lists "is 500 m the right
     //! lead" as an open field-test question, so it is a named constant rather
     //! than a literal buried in a comparison.
-    private const BANNER_LEAD_M = 500.0;
+    //! How far out the direction band goes loud. A property rather than a
+    //! constant because "is 500 m the right lead" is an open field-test
+    //! question (KEV-47, KEV-96), and an answer that needs a rebuild and a
+    //! sideload to try is an answer nobody tries. Default unchanged.
+    private var _bannerLeadM as Float = 500.0;
 
     //! Full scale of the radar band, metres. A Varia reports to roughly this;
     //! anything further back pins to the left edge rather than falling off it.
@@ -61,6 +65,10 @@ class RideView extends WatchUi.MapTrackView {
 
     public function setFakeSpeed(mps as Float or Null) as Void {
         _fakeSpeed = mps;
+    }
+
+    public function setBannerLeadAt(metres as Number) as Void {
+        if (metres > 0) { _bannerLeadM = metres.toFloat(); }
     }
 
     public function setClimbWarnAt(metres as Number) as Void {
@@ -292,7 +300,7 @@ class RideView extends WatchUi.MapTrackView {
         }
 
         var dist = _state.nextTurnDistance();
-        var near = (dist != null) && ((dist as Float) <= BANNER_LEAD_M);
+        var near = (dist != null) && ((dist as Float) <= _bannerLeadM);
 
         var top = Theme.RADAR_H;
         var ink = near ? Theme.PAPER : Theme.INK;

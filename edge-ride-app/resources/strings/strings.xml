@@ -11,6 +11,10 @@
     <string id="sSport">Record rides as</string>
     <string id="spRoad">Road</string>
     <string id="spGravel">Gravel</string>
+    <string id="sBannerLead">Turn banner goes loud at</string>
+    <string id="blShort">200 m / 650 ft</string>
+    <string id="blDefault">500 m / 0.3 mi</string>
+    <string id="blLong">800 m / 0.5 mi</string>
     <string id="sAutoPause">Auto-pause when stopped</string>
     <string id="sAlertGear">Tone at cassette limits</string>
     <string id="sAlertRadar">Tone when radar connects or drops</string>

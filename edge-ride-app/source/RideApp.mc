@@ -108,6 +108,7 @@ class RideApp extends Application.AppBase {
             _view.setStatus("NO ROUTE PROXY");
         }
         _view.setClimbWarnAt(climbWarnAt);
+        _view.setBannerLeadAt(_propNum("bannerLeadAt", 500));
 
         _tick = new Timer.Timer();
         _tick.start(method(:onTick), 1000, true);

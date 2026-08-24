@@ -3,6 +3,7 @@
     <property id="proxyUrl" type="string"></property>
     <property id="proxyToken" type="string"></property>
     <property id="climbWarnAt" type="number">805</property>
+    <property id="bannerLeadAt" type="number">500</property>
     <property id="autoPause" type="boolean">true</property>
     <!-- 0 road, 1 gravel. On a sideloaded build this default is the value. -->
     <property id="sport" type="number">0</property>

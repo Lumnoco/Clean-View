@@ -184,9 +184,6 @@ module Core {
             clearClimbState();
         }
 
-        public function route() as Route {
-            return _route;
-        }
 
         //! Called once per second with fresh activity data. `info` may be null
         //! before the activity exists, so everything below is guarded.

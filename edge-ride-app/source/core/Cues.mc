@@ -95,8 +95,14 @@ module Core {
             return (d < 0.0) ? 0.0 : d;
         }
 
+        //! Guarded on `_travelled` as well as `_idx`, exactly as nextDistance
+        //! is. Without that the pair disagree: a real manoeuvre with no
+        //! distance beside it, which is a confident arrow at a junction whose
+        //! whereabouts we have just admitted we do not know. KEV-66 was that
+        //! bug one layer up -- a banner frozen at a stale distance through a
+        //! junction -- and this is the same shape left in the source.
         public function nextType() as Number {
-            if (_idx < 0) { return TURN_NONE; }
+            if (_idx < 0 || _travelled == null) { return TURN_NONE; }
             return _type[_idx];
         }
 
@@ -116,7 +122,7 @@ module Core {
 
         public function afterType() as Number {
             var j = _idx + 1;
-            if (_idx < 0 || j >= _type.size()) { return TURN_NONE; }
+            if (_idx < 0 || j >= _type.size() || _travelled == null) { return TURN_NONE; }
             return _type[j];
         }
 

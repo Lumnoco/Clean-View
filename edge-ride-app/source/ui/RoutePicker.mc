@@ -27,22 +27,22 @@ module RoutePicker {
 
     //! Distance and climbing, in the rider's own units -- the two numbers that
     //! decide whether this is the right route right now.
+    //! Distance and climb for one route, in the rider's own units.
+    //!
+    //! This used to reimplement Units: its own 1609.344 and 3.28084, its own
+    //! metric decision, an unguarded read of distanceUnits, and format("%d"),
+    //! which truncates rather than rounds -- the bug STATUS.md documents and
+    //! Units exists to prevent. It also ignored the separate elevation
+    //! preference. A picker row that disagrees with the ride screen about how
+    //! long a route is undermines both.
     function subtitle(r as Dictionary) as String {
         var d = r["distance"];
         var up = r["elevationGain"];
         if (!(d instanceof Lang.Number) && !(d instanceof Lang.Float)) { return ""; }
 
-        var metric = System.getDeviceSettings().distanceUnits == System.UNIT_METRIC;
-        var dist = metric
-            ? ((d as Numeric).toFloat() / 1000.0).format("%.1f") + " km"
-            : ((d as Numeric).toFloat() / 1609.344).format("%.1f") + " mi";
-
+        var dist = Units.long((d as Numeric).toFloat()) + " " + Units.longLabel();
         if (!(up instanceof Lang.Number) && !(up instanceof Lang.Float)) { return dist; }
-        var climb = metric
-            ? (up as Numeric).format("%d") + " m"
-            : ((up as Numeric).toFloat() * 3.28084).format("%d") + " ft";
-
-        return dist + "   " + climb;
+        return dist + "   " + Units.elevation((up as Numeric).toFloat());
     }
 }
 

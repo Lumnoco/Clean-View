@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Refuse to commit a real proxy token.
+#
+# Config.mc is marked skip-worktree so the local copy carrying the real URL and
+# token stays local. That bit is per-clone and is NOT preserved by git: a fresh
+# clone, the token typed back in, and one `git add -A` commits a live
+# credential to history, where removing it means a rewrite and a rotation.
+#
+# Install once per clone:  git config core.hooksPath tools
+set -euo pipefail
+
+staged=$(git diff --cached --name-only --diff-filter=ACM || true)
+echo "$staged" | grep -q 'edge-ride-app/source/Config.mc' || exit 0
+
+# Only the empty placeholders may be committed.
+if git diff --cached -- edge-ride-app/source/Config.mc \
+   | grep -E '^\+.*const +PROXY_(TOKEN|URL) *= *"[^"]+"' >/dev/null; then
+    cat >&2 <<'MSG'
+pre-commit: refusing to commit a non-empty PROXY_TOKEN or PROXY_URL.
+
+Config.mc holds local secrets and is meant to stay skip-worktree:
+
+    git update-index --skip-worktree edge-ride-app/source/Config.mc
+
+If you genuinely mean to change the committed placeholders, commit with
+--no-verify and say why in the message.
+MSG
+    exit 1
+fi

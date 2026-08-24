@@ -11,6 +11,17 @@
    `api.db` relative to its own parent directory — so it fails to start with
    `can't open file /Applications/version.txt`.
 3. Generate a signing key (see README). It is gitignored; never commit it.
+4. **Install the hooks:** `git config core.hooksPath tools`
+
+   `edge-ride-app/source/Config.mc` carries the proxy URL and token and is kept
+   out of commits with `git update-index --skip-worktree`. That bit is
+   **per-clone and is not preserved by git**, so a fresh clone, the token typed
+   back in, and one `git add -A` puts a live credential in history -- where
+   removing it means rewriting history *and* rotating the token.
+
+   `tools/pre-commit` refuses any commit that adds a non-empty `PROXY_TOKEN` or
+   `PROXY_URL`. Empty placeholders still commit normally. If you genuinely mean
+   to change them, `--no-verify` and say why in the message.
 
 ## Loop
 

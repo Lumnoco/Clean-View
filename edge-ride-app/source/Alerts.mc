@@ -371,8 +371,17 @@ class Alerts {
     private function _tone(tone as Attention.Tone, pattern as Number) as Void {
         if (_silent) { return; }
         if (!(Attention has :playTone)) { return; }
-        if (!System.getDeviceSettings().tonesOn) { return; }
         try {
+            // Inside the try, and probed with `has`. This was the one line in
+            // the alert path that could take the app down: an unguarded read of
+            // an optional settings field, outside the guard that exists for
+            // exactly that -- in the path that runs at the moments that
+            // already matter. An absent field means play the tone: a device
+            // that will not say whether sound is on is not a device that has
+            // asked for silence.
+            var settings = System.getDeviceSettings();
+            if ((settings has :tonesOn) && !settings.tonesOn) { return; }
+
             if (pattern != PATTERN_NONE && (Attention has :ToneProfile)) {
                 Attention.playTone({:toneProfile => _profile(pattern)});
             } else {

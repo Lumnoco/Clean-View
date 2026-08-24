@@ -664,7 +664,15 @@ module Core {
         }
 
         //! Metres from the rider to the nearest point on the route.
+        //! Guarded on the fix, as its siblings are.
+        //!
+        //! Without it this hands back the last match's distance after
+        //! clearFix(), which is a claim about where the rider is relative to
+        //! the route made from a position we no longer have. Today RideState
+        //! nulls its own copy on the same branch, so nothing observes the
+        //! stale value -- this was a bug waiting for a second caller.
         public function distanceToRoute() as Float or Null {
+            if (!_hasFix) { return null; }
             return _nearDist;
         }
 
