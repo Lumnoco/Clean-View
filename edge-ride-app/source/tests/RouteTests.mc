@@ -369,3 +369,112 @@ function route_rescanStillAcceptsADramaticallyCloserMatch(logger as Test.Logger)
     Test.assertMessage(approx(r.distanceToRoute(), 0.0, 0.5), "and it is on the line");
     return true;
 }
+
+// -- KEV-67: how often the fallback full scan is allowed to run --------------
+//
+// The threshold on its own made the full scan fire every tick for as long as
+// the rider stayed off the route, because its own result was also beyond the
+// threshold, so nothing was ever cached. These three fix the *cadence*: hold
+// the local match while it is holding up, rescan when it deteriorates, and
+// rescan periodically regardless as the safety net.
+
+//! Riding away from the route must not cost a whole-route scan every second.
+(:test)
+function route_offCourseHoldsTheLocalMatchInsteadOfRescanning(
+    logger as Test.Logger
+) as Boolean {
+    var r = new Core.Route({:tolerance => 0.0, :decimate => false, :windowSize => 100});
+    r.loadFlat(fixtureStraight(500));
+
+    r.locate(fixtureLatAt(100), FIX_LON0);
+    var before = r.fullScanCount();
+
+    // ~434 m east of the line, and staying there.
+    for (var i = 0; i < 9; i += 1) {
+        r.locate(fixtureLatAt(100), FIX_LON0 + 0.005d);
+    }
+    var scans = r.fullScanCount() - before;
+
+    logger.debug("nine off-course updates cost " + scans + " full scans, "
+                 + "distance = " + r.distanceToRoute());
+    Test.assertMessage(
+        scans == 1,
+        "only the first tick off course needs the whole route, got " + scans
+    );
+    // The point of holding the match is speed, not silence: the rider must
+    // still be told how far off they are, every tick.
+    Test.assertMessage(
+        approx(r.distanceToRoute(), 434.0, 60.0),
+        "distance off the route is still reported, got " + r.distanceToRoute()
+    );
+    return true;
+}
+
+//! ...but a match that deteriorates has to be rechecked, since that is what a
+//! rider who has left the route behind entirely looks like.
+(:test)
+function route_aMateriallyWorseLocalMatchTriggersARescan(
+    logger as Test.Logger
+) as Boolean {
+    // The safety net is turned off so this measures the worsening trigger and
+    // nothing else.
+    var r = new Core.Route({
+        :tolerance => 0.0, :decimate => false, :windowSize => 100,
+        :rescanPeriod => 1000
+    });
+    r.loadFlat(fixtureStraight(500));
+
+    r.locate(fixtureLatAt(100), FIX_LON0);
+    r.locate(fixtureLatAt(100), FIX_LON0 + 0.005d);   // off course, one scan
+    var before = r.fullScanCount();
+
+    r.locate(fixtureLatAt(100), FIX_LON0 + 0.005d);   // no worse: no scan
+    Test.assertMessage(
+        r.fullScanCount() == before,
+        "standing still off course must not rescan"
+    );
+
+    // Four times as far out: this is no longer the same excursion.
+    r.locate(fixtureLatAt(100), FIX_LON0 + 0.02d);
+    logger.debug("after worsening, scans = " + (r.fullScanCount() - before)
+                 + ", distance = " + r.distanceToRoute());
+    Test.assertMessage(
+        r.fullScanCount() == before + 1,
+        "a match that got materially worse must be rechecked"
+    );
+    return true;
+}
+
+//! And the safety net catches what worsening cannot see: a rider who is no
+//! worse off than they were, but is now beside a different part of the route.
+(:test)
+function route_theFullScanStillRunsPeriodicallyOffCourse(
+    logger as Test.Logger
+) as Boolean {
+    // Worsening is disabled, so only the period can fire.
+    var r = new Core.Route({
+        :tolerance => 0.0, :decimate => false, :windowSize => 100,
+        :rescanWorseFactor => 1000000.0, :rescanPeriod => 5
+    });
+    r.loadFlat(fixtureStraight(500));
+
+    r.locate(fixtureLatAt(100), FIX_LON0);
+    r.locate(fixtureLatAt(100), FIX_LON0 + 0.005d);   // off course, one scan
+    var before = r.fullScanCount();
+
+    for (var i = 0; i < 4; i += 1) {
+        r.locate(fixtureLatAt(100), FIX_LON0 + 0.005d);
+    }
+    Test.assertMessage(
+        r.fullScanCount() == before,
+        "the net must not fire early, got " + (r.fullScanCount() - before)
+    );
+
+    r.locate(fixtureLatAt(100), FIX_LON0 + 0.005d);
+    logger.debug("scans after the period elapsed = " + (r.fullScanCount() - before));
+    Test.assertMessage(
+        r.fullScanCount() == before + 1,
+        "the whole route must be rechecked once the period elapses"
+    );
+    return true;
+}

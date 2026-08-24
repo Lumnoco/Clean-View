@@ -173,6 +173,15 @@ function perf_locateWhileOffCourse(logger as Test.Logger) as Boolean {
     Test.assertMessage(perCall < 50.0,
         "locate() off course took " + perCall + " ms/call — too slow to run every second");
 
+    // The tighter guard the cadence fix earns (KEV-67). Standing off course,
+    // the whole route is scanned once every `_rescanPeriod` updates rather than
+    // every one, so the average tick is the local search plus a tenth of a full
+    // scan. 15 ms leaves room for a slow host without leaving room for a return
+    // to scanning every second.
+    Test.assertMessage(perCall < 15.0,
+        "locate() off course took " + perCall + " ms/call — the fallback looks "
+        + "like it is running every tick again, not on its rescan cadence");
+
     // The on-course case had no assertion at all, only a log line -- and it is
     // the one that runs 3599 seconds out of every 3600. Off course is the
     // expensive path but the rare one; a regression in the *local* search would
