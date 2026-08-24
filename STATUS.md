@@ -3,7 +3,7 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 163 device tests and 75 proxy tests pass.
+to `main`. 171 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
@@ -90,10 +90,11 @@ clipping the clock.
   agent hit the spend limit before committing; its uncommitted work was
   recovered onto `wip/kev-73-74-gear-hr-in-ridestate` (see below). This file
   previously said "nothing to salvage", which was wrong.
-- **`HEART · Z1` at 148 bpm** in the simulator. The monotonic guard passed, so
-  either the simulator profile has unset zones or `_hrZoneOf`'s boundary walk is
-  wrong. **Check against real zones on device**; if it still reads Z1 at 148 on
-  hardware, that is a bug.
+- **Heart-rate zones on real hardware** (KEV-99, closed). The simulator's
+  cycling profile returns an incoherent array -- `[128, 153, 179, 204, 230, 185]`,
+  bounds above its own max -- so the app now falls back to the generic zones and
+  reads `Z4` at 148. If a real Edge returns a sane cycling array the fallback
+  never fires; worth one glance on the ride.
 
 ## Things to check on the first ride, roughly by likelihood of disappointing
 
@@ -290,11 +291,6 @@ Tracked in Linear under **Garmin Ride App**, a personal task list -- edit it
 freely. 48 of 66 issues closed. Open, roughly in the order that matters:
 
 - **KEV-47** field test -- gates almost everything else
-- **KEV-98** a rider far off the route may stop being reported as off course at
-  all. *Urgent.* Seen in the simulator at a 334 m offset: no band, no pill,
-  `DISTANCE --`. May be a demo-harness artefact -- the demo teleports rather
-  than riding away -- but if it is real it is the alert failing in exactly the
-  case it exists for. Settle it with a unit test, not a simulator run.
 - **KEV-96** no alert at a turn -- the cue sheet is silent, so a junction only
   reaches a rider who happens to be looking down. Split out of KEV-49; wants the
   field test first, to say whether 500 m is the right lead.
@@ -335,6 +331,19 @@ may carry its own RideWithGPS credential and falls back to the compiled-in one,
 with the route cache keyed per account. The sideloaded app is unaffected. Only
 the device-side consent flow is parked, so the door is open at no ongoing cost
 and nothing needs undoing.
+
+### Recovered agent work, not yet applied
+
+Two agents died on the account spend limit mid-task on 2026-08-23, and both had
+uncommitted work in their worktrees. **"It committed nothing" is not the same as
+"there is nothing there" -- check before deleting a worktree.**
+
+- **`wip/kev-55-activity-type`** (`543adaa`) -- every ride records as gravel.
+  Touches RideRecorder, RideApp and all three settings resource files, so it
+  went the configurable route; whether that survives the sideload constraint is
+  unanswered. Never compiled, never tested.
+- **`wip/kev-99-hr-zone-probe`** (`4a0cc5b`) -- superseded. Its probe was run and
+  its findings shipped in `7686546`; the branch can be deleted.
 
 ### Worktrees — cleaned up 2026-08-23
 
