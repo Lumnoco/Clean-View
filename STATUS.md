@@ -3,7 +3,7 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 201 device tests and 75 proxy tests pass.
+to `main`. 203 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
@@ -14,9 +14,12 @@ and the tick a second later wrote into them. Fixed in `7a8f0d0` and `547e2e1`,
 covered by tests that fail without the fix -- but **saving a ride has still
 never worked on hardware**, so that is the first thing to prove next time out.
 
-A route could not be loaded either (KEV-103), which is unrelated and still
-open: the same route loads fine in the simulator against the live proxy, so
-the difference is the BLE transport through Connect Mobile.
+A route could not be loaded either (KEV-103) -- it stuck on `BUILDING ROUTE`.
+Root cause found and fixed in `db51ace`: `RideApp.onTick` is the only caller of
+`RouteLoader.applyPending()`, and that call had been deleted, so every download
+was stashed for a tick that never came. Verified since against the 102 km route
+in the account: 1702 points and 94 cues build in 149 ms. **Unproven on the
+device**, which is exactly what was wrongly claimed before.
 
 
 **Look at the ride menu's new Sport item before you ride** (KEV-55). It has
@@ -273,6 +276,15 @@ Garmin SDK exposes no turn manoeuvre types at all.
   rising triple for a vehicle closing. Distinguishable in principle; nobody has
   heard them at 40 km/h.
 
+- **`RideApp.onTick` is not covered by any test, and a deleted line there is
+  invisible.** It is an `AppBase` driven by a `Timer` with no seam, so the whole
+  per-tick wiring -- applying a downloaded route, feeding core, the recorder,
+  alerts and telemetry -- is guaranteed by reading alone. Losing one line cost
+  the field test its route (KEV-103) while 203 tests passed. **Diff `onTick`
+  deliberately after touching it.**
+- **Do not remove scaffolding by slicing between markers.** That is how the line
+  above was lost: the slice took whatever a later edit had put between them.
+  Delete by exact string, and read the diff before committing.
 - **`try`/`catch` does not make a call safe.** Monkey C distinguishes
   `Exception` from `Error`, and a bare `catch (e)` catches only the first.
   `setData` on a dead `FitContributor.Field` raises **Error: Invalid Value**,
