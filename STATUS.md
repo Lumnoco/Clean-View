@@ -3,7 +3,7 @@
 Last updated 2026-08-23. Read this first when picking the project back up.
 
 **Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
-to `main`. 175 device tests and 75 proxy tests pass.
+to `main`. 190 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
@@ -87,12 +87,6 @@ clipping the clock.
   every tick even though the rider moved three metres and the previous match is
   still right. Fixing that changes *when* rescans happen, which touches the
   KEV-62 out-and-back guards, so it wants doing deliberately.
-- **KEV-84 -- the ringed `?` for an unmapped manoeuvre has never rendered**, and
-  may be unreachable end to end: `turns.ts` drops course points it cannot map
-  rather than forwarding them. Worth deciding whether dropping is right at all
-  -- a dropped cue means a real junction silently vanishes from the sheet.
-- **KEV-86 -- only the "approaching" radar state has been seen.** The per-target
-  marks, the closing state and the no-sensor dashes have never been drawn.
 - **KEV-73/74 were not done**, but there *is* something to start from. The
   agent hit the spend limit before committing; its uncommitted work was
   recovered onto `wip/kev-73-74-gear-hr-in-ridestate` (see below). This file
@@ -130,6 +124,29 @@ If it crashes, pull the log -- it names the exact file and line:
 ```
 /opt/homebrew/bin/mtp-getfile <id> /tmp/ciq.log     # id from mtp-files | grep CIQ_LOG
 ```
+
+## Rendered for the first time on 2026-08-23
+
+Every one of these had been built, reviewed and merged without anyone seeing
+it. Two of the four carried defects that only a screen could show, which is the
+argument for this section existing.
+
+- **The off-course band** (KEV-80). Two defects found: the bearing dart had its
+  barbs at 0.98x the tip's length and read as a trefoil pointing nowhere, and it
+  clipped the screen edge at north-easterly bearings.
+- **The heart-rate zone bar** (KEV-99). Found drawn across the digits of a
+  three-digit heart rate.
+- **The ringed `?`** for an unreadable manoeuvre (KEV-84). Correct as drawn --
+  but unreachable end to end until the proxy learned to send `TURN_UNKNOWN`
+  instead of a confident go-straight.
+- **All four radar ribbon states** (KEV-86), including the per-target marks and
+  the no-sensor dashes, neither of which had ever executed. The greyscale test
+  the issue asked for passes: clear is an unbroken bar, no sensor is broken
+  dashes, distinguishable with no colour at all.
+
+**The demo can now reach every one of these states**, which is the durable half
+of the work: `DemoRide.RadarWalk` drives real radar ingestion, and the demo no
+longer paints a threat level over the ribbon.
 
 ## What works
 
@@ -315,8 +332,7 @@ freely. 48 of 66 issues closed. Open, roughly in the order that matters:
   audit. A recovered starting point exists on
   `wip/kev-73-74-gear-hr-in-ridestate`; it needs re-applying, not merging.
   `RideView.mc` is free again, so this is the natural next piece of work.
-- **KEV-67** the remaining `locate()` cost; **KEV-84**, **KEV-86** the unseen
-  render paths
+- **KEV-67** the remaining `locate()` cost
 - **KEV-75** Douglas-Peucker is dead on the production path
 - **KEV-79** maintainability sweep; **KEV-54** on-device settings;
   **KEV-56** map zoom
