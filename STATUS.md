@@ -2,8 +2,8 @@
 
 Last updated 2026-08-24. Read this first when picking the project back up.
 
-**Branch: `review-fixes-pre-ride`.** Not merged to `main`. 228 device tests and
-75 proxy tests pass. One commit (KEV-67) is ahead of origin.
+**Branch: `review-fixes-pre-ride`.** Not merged to `main`. 234 device tests and
+75 proxy tests pass.
 
 ## Immediate next action
 
@@ -49,7 +49,8 @@ too:
 - the **status pill colours** (KEV-90) -- progress blue, ready green, failure
   red. Dark green on paper at pill size is the one to doubt;
 - the **RoutePicker subtitle** (KEV-79), now using `Units` rather than its own
-  arithmetic;
+  arithmetic, and route names now clipped with an ellipsis rather than by the
+  SDK at the pixel edge (KEV-107);
 - **HEART and GEAR** reading from core rather than the SDK (KEV-73).
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
@@ -116,6 +117,30 @@ fixed: a 26.5 px hero and a label row do not both fit (the unit moved beside
 the number), `TEXT_JUSTIFY_VCENTER` centres the text *box* so measured gaps
 render as collisions, and the rail did not fit at 246 px and was silently
 clipping the clock.
+
+## What the 2026-08-24 screenshot pass found
+
+Three of the four never-rendered changes were fine on a screen. The pass paid
+for itself anyway, which is the argument for doing it every time:
+
+- **KEV-105, fixed.** With a route loaded and no fix yet the band drew
+  `NEXT TURN -- Wall Street`: no arrow, no distance, a confident street name.
+  `CueSheet.nextName()` guarded on `_idx` alone while its two siblings also
+  guarded on `_travelled`. Fixed and confirmed on a screen.
+- **KEV-107, fixed.** `Menu2` clipped a long route name mid-word at the pixel
+  edge with nothing to say it continued. Names now go through `TextFit`.
+- **KEV-106, open.** The picker says 10.6 MI for a route the ride screen calls
+  10.5. Three totals describe one route -- RideWithGPS's original track, the
+  proxy's simplified sum (**the frame every cue distance lives in**), and the
+  device's own sum -- and the device was reading straight past the proxy's.
+  All three are now logged at load. `proxy != device` would mean turn distances
+  and rider progress use different rulers; one fresh download says.
+
+Also confirmed on that pass: the **AUTO PAUSE pill renders**, having been
+unreachable code until this build, and a whole route **replayed out of a real
+`Application.Storage`** (KEV-68) -- `CACHED ROUTE` on the pill, 10.5 mi of
+route, with no network. The device questions (does 102 km fit, does replaying
+~30 chunks stay under the watchdog) are still open.
 
 ## Left open, deliberately, with reasons
 
