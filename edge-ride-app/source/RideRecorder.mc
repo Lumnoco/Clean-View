@@ -42,13 +42,53 @@ class RideRecorder {
     private var _autoPauseEnabled as Boolean = true;
     private var _laps as Number = 0;
 
-    public function initialize(autoPause as Boolean) {
+    //! The sub-sport written into the FIT. Road unless told otherwise.
+    //!
+    //! This is configuration for the whole app run, not state belonging to one
+    //! ride, which is why it is set in the constructor and why `_end()` does
+    //! not clear it: the rider who chose gravel chose it for today, not for one
+    //! session. It cannot change once a session exists -- see setSubSport().
+    private var _subSport as Number = Activity.SUB_SPORT_ROAD;
+
+    public function initialize(autoPause as Boolean, subSport as Number) {
         _autoPauseEnabled = autoPause;
+        _subSport = _knownSubSport(subSport);
     }
 
     public function state() as Number { return _state; }
+    public function subSport() as Number { return _subSport; }
     public function laps() as Number { return _laps; }
     public function isAutoPaused() as Boolean { return _autoPaused; }
+
+    //! Choose road or gravel. Answers whether the choice took.
+    //!
+    //! A session's sport and sub-sport are fixed by `createSession()` and there
+    //! is no setter on `ActivityRecording.Session`. Changing them for a ride
+    //! already underway would mean discarding that session and creating another
+    //! -- which throws away everything recorded so far. So a request that
+    //! arrives once a session is open is refused rather than honoured
+    //! destructively, and the caller is told it was refused.
+    //!
+    //! The window is therefore: before the first start(), or after a save or a
+    //! discard. That is enough for a settings screen (KEV-54) to drive this
+    //! without the screen having to know the recorder's internals.
+    public function setSubSport(subSport as Number) as Boolean {
+        if (_session != null) { return false; }
+        _subSport = _knownSubSport(subSport);
+        return true;
+    }
+
+    //! Only road and gravel are offered, and anything else becomes road.
+    //!
+    //! A stale or corrupt property must not reach `createSession()`: the FIT is
+    //! the entire output of a ride, and the failure mode is silent until Strava
+    //! has already taken the file.
+    private function _knownSubSport(subSport as Number) as Number {
+        if (subSport == Activity.SUB_SPORT_GRAVEL_CYCLING) {
+            return Activity.SUB_SPORT_GRAVEL_CYCLING;
+        }
+        return Activity.SUB_SPORT_ROAD;
+    }
 
     //! Is the FIT timer actually running?
     //!
@@ -73,7 +113,7 @@ class RideRecorder {
             _session = ActivityRecording.createSession({
                 :name => "Ride",
                 :sport => Activity.SPORT_CYCLING,
-                :subSport => Activity.SUB_SPORT_GRAVEL_CYCLING
+                :subSport => _subSport
             });
         }
         if (_session == null) { return; }
@@ -135,6 +175,11 @@ class RideRecorder {
     //! RECORDING on one moving sample -- `isRecording()` would answer true with
     //! nothing being written, which is the exact lie this class exists to
     //! avoid. Clearing it here is what keeps that guard sufficient.
+    //!
+    //! `_subSport` is deliberately absent: it describes the bike being ridden
+    //! today, not this one ride, so it survives a save and is inherited by the
+    //! next ride of the same app run. Ending a ride is also what re-opens it to
+    //! change, since setSubSport() only refuses while a session is open.
     private function _end(newState as Number) as Void {
         _session = null;
         _state = newState;
