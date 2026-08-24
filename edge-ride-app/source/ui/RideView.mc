@@ -483,19 +483,10 @@ class RideView extends WatchUi.MapTrackView {
     //! Bounded on every side, because this runs inside a 1 Hz draw and a
     //! runaway loop here would take the watchdog with it. `substring` is
     //! nullable in Monkey C, so its result is checked rather than cast.
+    //! Kept as a one-line forward to TextFit, which is where the loop lives so
+    //! a test can reach it (KEV-95).
     private function _fit(dc as Dc, text as String, avail as Number) as String {
-        if (avail <= 0) { return ""; }
-        if (dc.getTextWidthInPixels(text, Theme.F_REF) <= avail) { return text; }
-
-        var n = text.length();
-        while (n > 1) {
-            n -= 1;
-            var cut = text.substring(0, n);
-            if (cut == null) { return ""; }
-            var out = (cut as String) + "...";
-            if (dc.getTextWidthInPixels(out, Theme.F_REF) <= avail) { return out; }
-        }
-        return "";
+        return TextFit.clip(dc, text, avail, Theme.F_REF);
     }
 
     //! Metric strip, option A: a 2x2 grid of live metrics over one quiet rail.
