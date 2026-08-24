@@ -121,10 +121,23 @@ module Core {
         //! Backstop on grid size: a 200 km route at 25 m would be 8000 floats.
         //! Above this the step widens instead.
         //!
-        //! Measured: the grid barely registers in build time — a 1135-point
-        //! route builds in ~82 ms at either 400 or 4000 samples. The watchdog
-        //! trip that looked like it came from here was Douglas-Peucker upstream,
-        //! at 5270 ms. Kept at 4000 for climb resolution.
+        //! **The cost of this number is unverified.** The note that stood here
+        //! claimed the grid barely registers in build time — "~82 ms at either
+        //! 400 or 4000 samples" — and that is why 4000 was kept. It cannot have
+        //! been measured: `initialize` did not read `:maxSamples`, so
+        //! `perf_climbGridSizeDominates` built the default grid twice and
+        //! compared 4000 against itself (KEV-76). The option is parsed now, so
+        //! the test finally varies what it names, but nobody has run it since.
+        //!
+        //! To settle it: `./dev.sh test app`, read the
+        //! `perf_climbGridSizeDominates` line, and replace this note with the
+        //! two real timings. If they are within noise the old conclusion stands
+        //! and 4000 stays for climb resolution. If 4000 costs materially more,
+        //! this default is the thing to reconsider — it is currently justified
+        //! by a measurement that never happened.
+        //!
+        //! What *is* measured: the watchdog trip that looked like it came from
+        //! here came from Douglas-Peucker upstream, at 5270 ms.
         private var _maxSamples as Number = 4000;
 
         //! Distance the current gradient is measured over, metres. Roughly 20 m
@@ -187,8 +200,15 @@ module Core {
                 if (options.hasKey(:minScore)) {
                     _minScore = (options[:minScore] as Numeric).toFloat();
                 }
+                // Read, not ignored: `perf_climbGridSizeDominates` passes this
+                // to compare grid sizes, and while it was unparsed the test
+                // silently compared the default with itself (KEV-76).
+                if (options.hasKey(:maxSamples)) {
+                    _maxSamples = (options[:maxSamples] as Numeric).toNumber();
+                }
             }
             if (_step <= 0.0) { _step = 25.0; }
+            if (_maxSamples < 2) { _maxSamples = 2; }
         }
 
         //! Build from an elevation profile: `dist` is cumulative distance along

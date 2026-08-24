@@ -37,6 +37,23 @@ describe("mapTurn", () => {
     }
   });
 
+  it("drops a non-turn even when its type contains a direction", () => {
+    // The directional tests are substrings, so anything merely containing
+    // "left" or "right" used to be claimed as a turn before the non-turn list
+    // was ever consulted — a banner, an arrow and a tone at a junction that
+    // does not exist. The list is checked first now, which is also what makes
+    // adding to it work at all.
+    expect(mapTurn("Water on the right")).toBeNull();
+    expect(mapTurn("Rest stop, left side of road")).toBeNull();
+    expect(mapTurn("Danger: traffic from the left")).toBeNull();
+  });
+
+  it("still maps a direction that only resembles a non-turn word", () => {
+    // "Right Fork" is a real manoeuvre and must survive the reordering.
+    expect(mapTurn("Right Fork")).toBe(TURN.RIGHT);
+    expect(mapTurn("Slight Left Fork")).toBe(TURN.SLIGHT_LEFT);
+  });
+
   it("degrades an unknown direction rather than dropping it", () => {
     // A turn drawn with the wrong arrow still says a turn is coming.
     expect(mapTurn("Roundabout exit 3")).toBe(TURN.STRAIGHT);

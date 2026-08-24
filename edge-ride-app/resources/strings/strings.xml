@@ -8,9 +8,13 @@
     <string id="cwHalf">0.5 mi / 800 m</string>
     <string id="cwOne">1 mi / 1.6 km</string>
     <string id="cwTwo">2 mi / 3.2 km</string>
+    <string id="sSport">Record rides as</string>
+    <string id="spRoad">Road</string>
+    <string id="spGravel">Gravel</string>
     <string id="sAutoPause">Auto-pause when stopped</string>
     <string id="sAlertGear">Tone at cassette limits</string>
     <string id="sAlertRadar">Tone when radar connects or drops</string>
+    <string id="sAlertRadarThreat">Tone when a vehicle closes fast</string>
     <string id="sAlertOffCourse">Tone when off course</string>
     <string id="sAlertClimb">Tone before a climb and at the summit</string>
     <string id="sDemoMode">Demo mode (show made-up data)</string>

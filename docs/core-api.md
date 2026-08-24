@@ -52,6 +52,8 @@ working — it doubles as a way to exercise layouts without riding.
 | `nextTurnDistance()` | Float or null | metres |
 | `nextTurnType()` | `Core.TURN_*` | from the RideWithGPS cue sheet |
 | `nextTurnName()` | String or null | |
+| `turnAfterNextDistance()` | Float or null | metres; null when there is no turn beyond the next one |
+| `turnAfterNextType()` | `Core.TURN_*` | `TURN_NONE` when nothing lies beyond the next turn |
 | `radarTargets()` | Array of `Core.Threat` | sorted nearest first; empty when not reporting |
 | `radarWorst()` | `Core.THREAT_*` or null | **null means "no idea", `THREAT_NONE` means "checked, clear"** |
 | `radarAvailable()` | Boolean | true only while the radar is actively reporting |

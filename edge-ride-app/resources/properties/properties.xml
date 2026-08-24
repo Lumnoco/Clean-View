@@ -4,8 +4,11 @@
     <property id="proxyToken" type="string"></property>
     <property id="climbWarnAt" type="number">805</property>
     <property id="autoPause" type="boolean">true</property>
+    <!-- 0 road, 1 gravel. On a sideloaded build this default is the value. -->
+    <property id="sport" type="number">0</property>
     <property id="alertGearLimit" type="boolean">true</property>
     <property id="alertRadarState" type="boolean">true</property>
+    <property id="alertRadarThreat" type="boolean">true</property>
     <property id="alertOffCourse" type="boolean">true</property>
     <property id="alertClimb" type="boolean">true</property>
     <property id="demoMode" type="boolean">false</property>

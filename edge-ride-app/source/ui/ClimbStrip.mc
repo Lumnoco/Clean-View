@@ -76,7 +76,7 @@ module ClimbStrip {
         dc.setColor(Theme.PAPER, Theme.PAPER);
         dc.fillRectangle(0, top, w, h);
         dc.setColor(Theme.MUTED, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(1);
+        dc.setPenWidth(2);   // Theme's own rule: no hairlines under 2px
         dc.drawLine(0, top, w, top);
     }
 
@@ -91,13 +91,13 @@ module ClimbStrip {
         dc.setColor(Theme.INK, Graphics.COLOR_TRANSPARENT);
 
         var left = (toGo == null) ? "--" : Units.near(toGo as Float);
-        dc.drawText(6, top + 1, Graphics.FONT_XTINY, left, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(6, top + 2, Graphics.FONT_XTINY, left, Graphics.TEXT_JUSTIFY_LEFT);
 
         var mid = (grade == null) ? "--" : grade.format("%.1f") + "%";
-        dc.drawText(w / 2, top + 1, Graphics.FONT_XTINY, mid, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(w / 2, top + 2, Graphics.FONT_XTINY, mid, Graphics.TEXT_JUSTIFY_CENTER);
 
         var right = (ascent == null) ? "--" : Units.elevation(ascent as Float);
-        dc.drawText(w - 6, top + 1, Graphics.FONT_XTINY, right, Graphics.TEXT_JUSTIFY_RIGHT);
+        dc.drawText(w - 6, top + 2, Graphics.FONT_XTINY, right, Graphics.TEXT_JUSTIFY_RIGHT);
     }
 
     //! The whole climb, not just what is left: you get progress and what is

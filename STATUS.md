@@ -1,36 +1,129 @@
 # Status
 
-Last updated 2026-08-22 (evening). Read this first when picking the project back up.
+Last updated 2026-08-23. Read this first when picking the project back up.
+
+**Branch: `review-fixes-pre-ride`, pushed and in sync with origin.** Not merged
+to `main`. 175 device tests and 75 proxy tests pass.
 
 ## Immediate next action
 
-**Ride it.** Field test is planned for the next daylight hours. Everything below
-the bench line is unproven, and the recording lifecycle has never recorded a
-real ride.
+**Look at the ride menu's new Sport item before you ride** (KEV-55). It has
+never been rendered -- screen capture went intermittent again before I could
+catch it. Open the menu and check that `Sport` shows with `Road` beneath it,
+that selecting it flips to `Gravel` in place, and that the item disappears once
+a ride is recording. Two UI changes today compiled clean, reviewed clean, and
+had defects that existed only on screen; assume this one does too.
+
+**Then ride it.** The off-course band has now been rendered and checked (KEV-80),
+which was the last thing gating this.
+
+Two defects were found by looking at it that the compile and the code review
+both missed: the bearing dart had its barbs at 0.98x the tip's length, so it
+read as a trefoil with no discernible direction, and it clipped against the
+screen edge at north-easterly bearings. Both fixed in `aec9bf7` and re-checked
+at all eight compass points. **That is the argument for rendering a UI change
+before trusting it**, and it is worth remembering the next time a change looks
+too small to look at. Everything below the bench line is unproven, and the recording
+lifecycle has still never recorded a real ride.
 
 Do a short there-and-back first and confirm the FIT saves, reaches Garmin
 Connect and forwards to Strava, *before* trusting it with a ride you care about.
 
-**Confirm the right build is on the device before setting off:** the top-right
-metric label reads `MPH` or `KM/H` on current builds and `SPEED` on anything
-before `a2705dd`. One glance, no menu. A stale sideload already cost an hour
-once -- heart rate stuck at 148 with distance showing `--` is the *old* build's
-signature, not a regression.
+**Confirm the right build before setting off:** the metric strip is a 2x2 grid
+-- speed and heart on top, distance and gear below -- over one thin rail
+carrying the times, with `0.0 MPH` reading as a number and its unit alongside.
+Anything showing three columns of numbers is an old build.
 
-Then watch for, in rough order of how likely they are to disappoint:
+**The proxy is deployed** (2026-08-23, version `2af3ea87`). All four Worker
+changes are live -- cue-frame correction (KEV-63), 400-point chunks (KEV-71),
+route caching (KEV-70), the course-point ordering fix (KEV-78) -- and three of
+them were measured against the live Worker and a real RideWithGPS account:
 
-- The buttons (`799015c`, never pressed on hardware). START should start and
-  stop, LAP should add a lap, and back with a ride open should offer to save
-  rather than exiting. Confirm START does not double-toggle.
-- GPS quality against the route line, and whether off-course fires sensibly.
-  Deliberately ride off the route: TONE_ALARM, again each time the error
-  doubles, TONE_START when back on. The pill says how far off and which way.
-- The turn banner at an actual junction -- is 500 m the right lead, is the arrow
-  readable at speed
-- The climb tones: one before the climb at the warn distance, one at the summit
-- Varia radar with the real sensor; SRAM AXS gear index with the real groupset
-- Battery drain over hours, since map rendering is not free
-- Whether the climb strip's segmentation matches what the road actually does
+- a chunk is **exactly 400 points, 4000 bytes, 5336 base64 characters**, which
+  is the number `docs/wire-format.md` reasons for and comfortably under the
+  8 kB floor of the response ceiling;
+- `meta` cold 148 ms, warm 51 ms, so the prepared route is being cached rather
+  than re-fetched and re-simplified per request;
+- on a 44 km route the last cue sits at 44,215 m against a total of 44,234 m --
+  cues are inside our own distance frame, not RideWithGPS's longer one.
+
+KEV-78 is live but **not** verified in production: proving it needs a route
+containing a non-navigational course point whose type contains "right".
+
+## What happened in the 2026-08-23 session
+
+A principal-engineering review and a UI/UX design review produced 34 issues
+(KEV-62 to KEV-95). Most of the design set and a good part of the engineering
+set is now built. Three revisions of mockups are in an artifact; the design
+decisions that came out of them are recorded on the issues, not in the mockups.
+
+**Seen rendering in the simulator** (this is new -- the strip had never been on
+a screen before this session):
+
+- The 2x2 metric strip with the real tier ramp: hero at `FONT_NUMBER_THAI_HOT`,
+  3.1x to the reference tier. It was 1.18x.
+- Distance always means *ridden*; a loaded route adds `/ total` beside it. It
+  used to mean remaining-with-a-route and ridden-without, in the same slot.
+- Heart rate as a number with a Garmin-coloured zone bar **beside** it.
+- The direction band, present whenever a route is loaded, quiet far out and
+  inverted inside 500 m, carrying the turn after next.
+- The route picker no longer ambushes the launch: `ROUTES READY` on the pill,
+  and "Load route" in the ride menu.
+
+**Three things found by rendering it that the arithmetic had missed**, all
+fixed: a 26.5 px hero and a label row do not both fit (the unit moved beside
+the number), `TEXT_JUSTIFY_VCENTER` centres the text *box* so measured gaps
+render as collisions, and the rail did not fit at 246 px and was silently
+clipping the clock.
+
+## Left open, deliberately, with reasons
+
+- **KEV-95 -- an unexplained crash on route load.** Seen once, not reproduced,
+  no trace captured. `RideView._fit` was the prime suspect and has been
+  hardened, but that is a plausible fix, not a confirmed one. **If it happens
+  again, capture the trace before touching anything** (see below).
+- **KEV-67 -- `locate()` is still 30 ms/call off course**, down from a measured
+  67. The remaining waste is structural: the full scan reruns from scratch
+  every tick even though the rider moved three metres and the previous match is
+  still right. Fixing that changes *when* rescans happen, which touches the
+  KEV-62 out-and-back guards, so it wants doing deliberately.
+- **KEV-84 -- the ringed `?` for an unmapped manoeuvre has never rendered**, and
+  may be unreachable end to end: `turns.ts` drops course points it cannot map
+  rather than forwarding them. Worth deciding whether dropping is right at all
+  -- a dropped cue means a real junction silently vanishes from the sheet.
+- **KEV-86 -- only the "approaching" radar state has been seen.** The per-target
+  marks, the closing state and the no-sensor dashes have never been drawn.
+- **KEV-73/74 were not done**, but there *is* something to start from. The
+  agent hit the spend limit before committing; its uncommitted work was
+  recovered onto `wip/kev-73-74-gear-hr-in-ridestate` (see below). This file
+  previously said "nothing to salvage", which was wrong.
+- **Heart-rate zones on real hardware** (KEV-99, closed). The simulator's
+  cycling profile returns an incoherent array -- `[128, 153, 179, 204, 230, 185]`,
+  bounds above its own max -- so the app now falls back to the generic zones and
+  reads `Z4` at 148. If a real Edge returns a sane cycling array the fallback
+  never fires; worth one glance on the ride.
+
+## Things to check on the first ride, roughly by likelihood of disappointing
+
+- The buttons. START starts and stops, LAP adds a lap, back with a ride open
+  offers to save. Confirm START does not double-toggle.
+- **The AUTO PAUSE pill, which has never been visible.** `isRecording()`
+  returned true while auto-paused, and `RideView` only draws the pill when
+  `!isRecording()`, so that branch was unreachable code. Now fixed, so the pill
+  appears for the first time.
+- GPS quality against the route line, and off-course behaviour. Ride off route
+  deliberately: TONE_ALARM, again each time the error doubles, TONE_START when
+  back on. Then ride off-route into tree cover -- the "back on course" chime
+  must **not** play (KEV-65).
+- A there-and-back specifically, watching the first fix: the old code could
+  match the far leg and report the route complete at the start line (KEV-62).
+- The turn banner at a real junction -- is 500 m the right lead, is the arrow
+  readable at speed, does the turn-after-next line help or clutter.
+- The climb tones; Varia radar with the real sensor; SRAM AXS with the real
+  groupset. **New in KEV-49: a car closing fast should now make a fast rising
+  triple beep, and only a *fast* one -- ordinary traffic stays silent by
+  design.** Nothing has ever driven this path from a real sensor.
+- Battery over hours, since map rendering is not free.
 
 If it crashes, pull the log -- it names the exact file and line:
 
@@ -42,43 +135,35 @@ If it crashes, pull the log -- it names the exact file and line:
 
 Verified on the physical Edge 540 unless noted.
 
-- **Map** — Garmin cartography renders on device. This was the biggest risk of
-  the device-app architecture and it is retired.
+- **Map** — Garmin cartography renders on device. The biggest risk of the
+  device-app architecture, retired.
 - **A real 102 km route loads on device**: downloaded in chunks, decoded, built
-  and rendered, with the cue sheet driving the turn banner. This exercises the
-  entire pipeline and was the last bench milestone.
-- Route polyline, metric strip, climb strip, radar ribbon, recording state.
-- **Alerts for off-course, climbs, gear limits and radar** (KEV-44), each
-  individually switchable. Verified by unit test, never heard on a road.
-- **Units follow the device**: distance and speed from `distanceUnits`,
-  elevation from `elevationUnits`, falling back to statute if a device will not
-  say. See `edge-ride-app/source/ui/Units.mc`.
-- **One demo flag.** `DemoRide.enabled()` arms every piece of fake data in the
-  app and nothing else does; it is off by default, and while it is on the ride
-  screen carries a DEMO pill.
-- **Route ingestion end to end**: Cloudflare Worker → RideWithGPS → simplified,
-  turn-mapped, base64 chunks → device decode. Verified against a live account;
-  a decoded chunk checks out as correct coordinates.
-- **The ride screen has now been seen**, in the simulator, with a real route
-  loaded: cartography, route line, position marker, the metric strip in statute
-  units, dashes where nothing real is reporting, and the recording pill
-  responding to the buttons. First visual confirmation of any of it.
-- 104 device tests, 23 proxy tests, all passing.
+  and rendered, with the cue sheet driving the turn banner.
+- **Units follow the device**, rounding rather than truncating.
+- **One demo flag.** `DemoRide.enabled()` arms every piece of fake data and
+  nothing else does; off by default, DEMO pill while on. Setting `ENABLED = true`
+  locally is the only way to see the sensor-dependent paths in the simulator.
+- **Route ingestion end to end**: Worker → RideWithGPS → simplified, turn-mapped,
+  base64 chunks → device decode, verified against a live account.
+- **The wire format is now pinned from both ends** by one shared literal: the
+  proxy asserts it is what the encoder emits, the device asserts it decodes to
+  the same coordinates. A byte-order regression on either side used to pass both
+  suites.
 
 ## What is built but unproven
 
-Everything remaining is a question only a moving bike answers.
+Everything here is a question only a moving bike answers.
 
-- Anything in motion: GPS quality, off-course behaviour, the turn banner at a
-  real junction.
-- Every alert as a *sound*. The decisions are tested; which tone comes out, and
-  whether it is audible over wind at 40 km/h, is not.
-- The off-course pill and the DEMO pill. The pill stack renders (the recording
-  pill was seen in the simulator) but neither of those two conditions is
-  reachable without a position feed, so both are still unseen.
-- Every button. Wired against the SDK's device profile, never pressed on
-  hardware. Including whether back really would have exited without saving --
-  the guard is built on reading the lifecycle, not on watching it fail.
+- Anything in motion: GPS quality, off-course behaviour, the banner at a real
+  junction.
+- Every alert as a *sound*. The decisions are tested; whether a tone is audible
+  over wind at 40 km/h is not. **Every alert is audible-only and always will
+  be** -- the Edge has no vibration motor (see the constraints above). A car
+  closing fast now has its own tone (KEV-49); whether its rhythm reads as
+  different from the off-course tone at speed is a question for the road.
+- The off-course band as a *sound* and on a real ride. It renders correctly
+  (KEV-80) but has never been triggered by an actual departure from a route.
+- Every button.
 - Varia radar with a real sensor; SRAM AXS gear index with the real groupset.
 - FIT save → Garmin Connect → Strava.
 - Battery drain over a multi-hour ride.
@@ -94,6 +179,33 @@ the cue sheet come from RideWithGPS through a Cloudflare Worker, because the
 Garmin SDK exposes no turn manoeuvre types at all.
 
 ## Hard-won constraints — do not relearn these
+
+- **`./dev.sh build app edge540` does not compile the tests.** Proven: a
+  deliberately broken `(:test)` function still reports BUILD SUCCESSFUL. So
+  "it builds" says nothing about test code. The check that does compile them
+  needs no simulator:
+
+  ```
+  monkeyc -o bin/verify.prg -f monkey.jungle -y ../developer_key.der \
+          -d edge540 --unit-test        # from edge-ride-app/
+  ```
+
+  This matters when several agents are working at once, because
+  `./dev.sh test app` kills and restarts the single shared simulator and they
+  will fight over it.
+
+- **The Edge cannot vibrate, and the device settings lie about it.** Measured
+  on the `edge540` profile: `Attention has :vibrate` is false, and *no* Edge
+  device in the SDK exposes `VibeProfile` while every watch does. Two traps:
+  `monkeyc` compiles `Attention.vibrate(...)` for edge540 with no complaint, and
+  `DeviceSettings.vibrateOn` reads **true**. Only the runtime `has` check tells
+  the truth. Sound and the backlight are the only alert channels this hardware
+  has -- which is why the *visual* channel (KEV-80) matters so much.
+- **Custom tone patterns do work on the Edge.** `Attention.playTone({:toneProfile
+  => [...]})` plays, so urgency can be carried by rhythm and pitch. `Alerts`
+  uses three: two slow falling pulses off course, three when it worsens, a fast
+  rising triple for a vehicle closing. Distinguishable in principle; nobody has
+  heard them at 40 km/h.
 
 - **Never call `WatchUi.requestUpdate()` on a MapView.** The SDK drives
   `onUpdate()` at 1 Hz already; forcing a second repaint exhausts the tile
@@ -147,13 +259,28 @@ Garmin SDK exposes no turn manoeuvre types at all.
 ## Layout of the ride screen
 
 ```
- 6px   radar ribbon    green clear / amber approaching / red closing / grey no sensor
-52px   turn banner     arrow + distance + street, hidden beyond 500 m
-174px  map             cartography, route line, position
+ 12px  radar band      reserved always; fill grows inside it, so nothing below
+                       ever shifts. 4px solid clear / outlined 8px approaching /
+                       outlined 12px closing / broken dashes = no sensor
+ 52px  direction band  present whenever a route is loaded, absent when not.
+                       Quiet ink-on-paper far out, inverted inside 500 m.
+                       NEXT TURN · arrow · distance · street (clipped) · THEN
+142px  map             cartography, route line (purple), position
                        climb strip overlays the lower 44px when climbing
-90px   metric strip    REMAINING/total · HEART · SPEED
-                       ARRIVE · 24h TIME · GEAR
+116px  metric strip    SPEED hero + unit    |  HEART · Zn + zone bar
+                       DISTANCE ridden/total|  GEAR
+                       ----------------------------------------
+                       TO GO · ARRIVE · clock, dropping words to fit
 ```
+
+Tier ramp, measured from `Devices/edge540/simulator.json`: hero
+`FONT_NUMBER_THAI_HOT` 26.50, monitoring `FONT_NUMBER_MILD` 13.90, reference
+`FONT_MEDIUM` 8.54, labels `FONT_XTINY` 4.88. **Nothing a rider reads as a
+value goes in the label tier.**
+
+Every offset in the strip was tuned against a rendered screenshot, not
+computed. Do not try to re-derive them from font metrics -- that is what
+produced the collisions.
 
 ## Two tracks
 
@@ -167,36 +294,97 @@ while UI work proceeded in parallel. That boundary has held.
 
 ## Open work
 
-Tracked in Linear under **Garmin Ride App**, which is a personal task list --
-edit it freely. 17 of 26 issues closed. Open, roughly in the order that matters:
+Tracked in Linear under **Garmin Ride App**, a personal task list -- edit it
+freely. 48 of 66 issues closed. Open, roughly in the order that matters:
 
-- **KEV-47** field test -- *in progress*, bench work done, nothing ridden
-- **KEV-39** recording lifecycle -- *in progress*: built, never exercised
-- **KEV-53** buttons -- *in progress*: implemented in `799015c`, unverified on
-  hardware. Three specific checks are listed in its comment.
-- **KEV-49** alert vibration, and radar tones that track threat level. Split out
-  of KEV-44, which shipped tones only. Vibration matters most: every alert is
-  audible-only, and the moment each exists for is the moment audio is worst.
-- **KEV-54** on-device settings, since a sideloaded app never sees Connect
-  Mobile's
-- **KEV-55** every ride records as gravel, road rides included. Wants a
-  road/gravel setting with an override at start -- the sport is fixed when the
-  session is created and cannot be corrected mid-ride.
-- **KEV-56** map zoom, manual on up/down and automatic with speed. There is no
-  zoom API at all; zoom is the size of the rectangle given to
-  `setMapVisibleArea`. Cheap to compute, expensive to *render* -- the design
-  constraint is how rarely the visible area may change.
-- **KEV-46** Venu 4 watch face -- paused, see `venu-watchface/README.md`
-- **KEV-57** someday: publish to the Connect IQ Store. Deliberately not
-  scheduled. Four sub-issues; the first (KEV-58, asking RideWithGPS whether a
-  distributed app is even allowed) gates the rest.
+- **KEV-47** field test -- gates almost everything else
+- **KEV-96** no alert at a turn -- the cue sheet is silent, so a junction only
+  reaches a rider who happens to be looking down. Split out of KEV-49; wants the
+  field test first, to say whether 500 m is the right lead.
+- **KEV-95** the unexplained route-load crash
+- **KEV-39** recording lifecycle, **KEV-53** buttons -- built, never exercised
+- **KEV-73/74** gear and heart rate behind `RideState`, and the `core-api.md`
+  audit. A recovered starting point exists on
+  `wip/kev-73-74-gear-hr-in-ridestate`; it needs re-applying, not merging.
+  `RideView.mc` is free again, so this is the natural next piece of work.
+- **KEV-67** the remaining `locate()` cost; **KEV-84**, **KEV-86** the unseen
+  render paths
+- **KEV-68** there is no route cache but `docs/wire-format.md` says there is --
+  the stated normal case (trailhead, no signal) is the one case that cannot work
+- **KEV-75** Douglas-Peucker is dead on the production path
+- **KEV-79** maintainability sweep; **KEV-54** on-device settings;
+  **KEV-56** map zoom
+- **KEV-46** Venu 4 watch face -- paused
+
+### Parked (2026-08-23)
+
+**KEV-57 and all its sub-issues -- KEV-58, KEV-59, KEV-60, KEV-61 -- are parked
+indefinitely at No priority.** Publishing to the Connect IQ Store is not a goal
+for the foreseeable future. They are deferred rather than cancelled; the
+analysis in them stands if it is ever picked up.
+
+Two consequences worth having written down:
+
+- **No email to RideWithGPS is needed.** KEV-58 only ever gated the publishing
+  branch, so nothing is now waiting on it.
+- **This app is a personal tool, and where a store requirement and a
+  personal-use requirement disagree, personal use wins.** KEV-60 in particular
+  -- a layout not nailed to 246x322 -- is now the *right* call rather than a
+  debt: the strip offsets were tuned against rendered screenshots on this exact
+  panel, and generalising would throw that away to serve hardware nobody rides.
+
+KEV-59's **Worker half is built and merged** (`58e6649`) and stays: a request
+may carry its own RideWithGPS credential and falls back to the compiled-in one,
+with the route cache keyed per account. The sideloaded app is unaffected. Only
+the device-side consent flow is parked, so the door is open at no ongoing cost
+and nothing needs undoing.
+
+### Recovered agent work, not yet applied
+
+Two agents died on the account spend limit mid-task on 2026-08-23, and both had
+uncommitted work in their worktrees. **"It committed nothing" is not the same as
+"there is nothing there" -- check before deleting a worktree.**
+
+- **`wip/kev-55-activity-type`** (`543adaa`) -- merged and finished (`c6cdba0`).
+  It did not compile as recovered: `_subSport` was typed `Number` where
+  `createSession()` wants `Activity.SubSport`. The branch can be deleted.
+- **`wip/kev-99-hr-zone-probe`** (`4a0cc5b`) -- superseded. Its probe was run and
+  its findings shipped in `7686546`; the branch can be deleted.
+
+### Worktrees — cleaned up 2026-08-23
+
+All seven `agent-*` worktrees are gone, audited by content rather than by
+commit subject first. Two of them turned out to hold *uncommitted* work, which
+is why "it committed nothing" is not the same as "there is nothing there":
+
+- **`wip/kev-73-74-gear-hr-in-ridestate`** (`8b3424a`) — the KEV-73/74 attempt
+  this file previously wrote off as "nothing to salvage". It was 375
+  insertions across four files. Based on `3613a1c`, so it will not replay:
+  KEV-49 changed the `updateFrom` signature and KEV-80/81/87 rebuilt the view.
+  Re-apply the intent, do not merge the diff.
+- **`wip/kev-67-projected-frame-helpers`** (`1fa1d78`) — a redundant second take
+  on the cosine removal, kept only for its projected-frame helpers.
+
+Both are pushed. `ui-ride-screen` (branch `route-ingestion`) was left alone: its
+content is merged, but it was not agent-created.
+
+**The lesson worth keeping:** a stale worktree handed an agent a base 33 commits
+old today, and its work would have silently reverted the metric-strip rebuild
+had it been merged unread. Check `git merge-base --is-ancestor` before trusting
+any branch an agent hands back.
 
 ## Known rough edges
 
 - With the demo off and no proxy configured, the ride screen is mostly dashes
-  until a route loads. That is the intended reading now — a dash is honest —
-  but it does mean a first run against a broken proxy looks empty rather than
-  broken. The status pill is the only thing that says which.
+  until a route loads. That is the intended reading -- a dash is honest -- but a
+  first run against a broken proxy looks empty rather than broken. The status
+  pill is the only thing that says which, and `NO ROUTE PROXY` and
+  `LOADING ROUTES` are still styled identically (KEV-90).
+- The map never moves to the route. `setMapVisibleArea` is called once in the
+  `RideView` constructor with a hard-coded Olathe box and never again; the map
+  follows the *rider*. On a real ride you start at the trailhead so it does not
+  show, but load a route you are not standing on and you see empty map. Not
+  filed -- it is the overview half of KEV-56.
 - The Venu 4 face's current layout has never been seen, and its ambient mode has
   never been viewed at all.
 - No settings UI on device. If a second rider wants a different layout, the

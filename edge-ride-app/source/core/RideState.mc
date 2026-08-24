@@ -25,7 +25,14 @@ module Core {
         TURN_SHARP_RIGHT = 6,
         TURN_STRAIGHT = 7,
         TURN_UTURN = 8,
-        TURN_ARRIVE = 9
+        TURN_ARRIVE = 9,
+
+        //! A cue exists here, but its manoeuvre did not map to anything we
+        //! recognise. Distinct from TURN_NONE, which means no cue is pending
+        //! at all, and emphatically distinct from TURN_STRAIGHT -- rendering
+        //! an unmapped manoeuvre as "carry on" is a confident instruction to
+        //! ride past a junction you were supposed to turn at.
+        TURN_UNKNOWN = 10
     }
 
     enum ThreatLevel {
@@ -218,6 +225,12 @@ module Core {
                 _bearingToRoute = _route.bearingToRoute(lat as Double, lon as Double);
                 updateClimbs(_route.distanceTravelled());
             } else {
+                // No position this tick. Drop the fix, so distanceTravelled()
+                // stops handing out the last projection: the turn banner used
+                // to freeze at "220 m -- Rocky Ridge Rd" and stay there
+                // through the junction and beyond. Tree cover and bridges are
+                // exactly where fixes drop, and exactly where junctions are.
+                _route.clearFix();
                 _distanceRemaining = null;
                 _offCourseDistance = null;
                 _bearingToRoute = null;
@@ -407,6 +420,18 @@ module Core {
         public function nextTurnType() as Number {
             if (hasCues()) { return (_cueSheet as CueSheet).nextType(); }
             return _demo ? TURN_RIGHT : TURN_NONE;
+        }
+
+        //! The turn after the next one. Null distance means there is not one
+        //! ahead, or we cannot place ourselves on the route yet.
+        public function turnAfterNextDistance() as Float or Null {
+            if (hasCues()) { return (_cueSheet as CueSheet).afterDistance(); }
+            return _demo ? 1400.0 : null;
+        }
+
+        public function turnAfterNextType() as Number {
+            if (hasCues()) { return (_cueSheet as CueSheet).afterType(); }
+            return _demo ? TURN_LEFT : TURN_NONE;
         }
 
         public function nextTurnName() as String or Null {

@@ -28,12 +28,27 @@ export const TURN = {
  * are filtered out. They are useful data but they are not turns, and putting
  * them in the turn banner would train you to ignore it.
  *
+ * That filter runs *first*, before any substring match, because these are
+ * whole-word names of a category while the directional tests are substrings:
+ * "Right of way", "Bright Angel", "Water on the right" all contain "right" and
+ * would otherwise arrive as a turn cue, drawing an arrow and sounding a tone at
+ * a junction that does not exist.
+ *
  * The mapping lives here rather than on the device so that adapting to a
  * RideWithGPS change is a Worker deploy, not a firmware sideload.
  */
 export function mapTurn(raw: string | null | undefined): number | null {
   if (!raw) return null;
   const t = String(raw).toLowerCase().replace(/[_-]/g, " ").trim();
+
+  // Known non-navigational course points: real data, but not turns. Checked
+  // before the directional substrings, which would otherwise claim anything
+  // merely containing "left" or "right".
+  const notATurn = [
+    "food", "water", "rest", "summit", "danger", "control",
+    "generic", "start", "photo", "hospital", "bike shop", "poi",
+  ];
+  if (notATurn.some((k) => t.includes(k))) return null;
 
   if (t.includes("u turn") || t.includes("uturn")) return TURN.UTURN;
 
@@ -51,13 +66,6 @@ export function mapTurn(raw: string | null | undefined): number | null {
 
   if (t.includes("straight") || t.includes("continue")) return TURN.STRAIGHT;
   if (t.includes("end") || t.includes("finish") || t.includes("arrive")) return TURN.ARRIVE;
-
-  // Known non-navigational course points: real data, but not turns.
-  const notATurn = [
-    "food", "water", "rest", "summit", "danger", "control",
-    "generic", "start", "photo", "hospital", "bike shop", "poi",
-  ];
-  if (notATurn.some((k) => t.includes(k))) return null;
 
   return TURN.STRAIGHT;
 }

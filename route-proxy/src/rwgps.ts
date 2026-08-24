@@ -1,4 +1,4 @@
-import type { Env } from "./env";
+import type { RwgpsAuth } from "./auth";
 import type { Point } from "./geo";
 import { cueName, fitCue, mapTurn } from "./turns";
 
@@ -27,17 +27,18 @@ export interface RouteDetail {
   cues: Cue[];
 }
 
-function authHeaders(env: Env): HeadersInit {
+/** Whichever credential the request resolved to — per-request or the Worker's. */
+function authHeaders(auth: RwgpsAuth): HeadersInit {
   return {
-    "x-rwgps-api-key": env.RWGPS_API_KEY,
-    "x-rwgps-auth-token": env.RWGPS_AUTH_TOKEN,
+    "x-rwgps-api-key": auth.apiKey,
+    "x-rwgps-auth-token": auth.authToken,
     "content-type": "application/json",
     accept: "application/json",
   };
 }
 
-async function get(env: Env, path: string): Promise<any> {
-  const res = await fetch(`${BASE}${path}`, { headers: authHeaders(env) });
+async function get(auth: RwgpsAuth, path: string): Promise<any> {
+  const res = await fetch(`${BASE}${path}`, { headers: authHeaders(auth) });
   if (!res.ok) {
     throw new HttpError(res.status, `RideWithGPS ${res.status} for ${path}`);
   }
@@ -56,8 +57,8 @@ function num(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-export async function listRoutes(env: Env, limit: number): Promise<RouteSummary[]> {
-  const body = await get(env, `/routes.json?limit=${limit}`);
+export async function listRoutes(auth: RwgpsAuth, limit: number): Promise<RouteSummary[]> {
+  const body = await get(auth, `/routes.json?limit=${limit}`);
   const raw: any[] = body?.routes ?? body?.results ?? [];
   return raw.slice(0, limit).map((r) => ({
     id: num(r.id),
@@ -67,8 +68,8 @@ export async function listRoutes(env: Env, limit: number): Promise<RouteSummary[
   }));
 }
 
-export async function getRoute(env: Env, id: number): Promise<RouteDetail> {
-  const body = await get(env, `/routes/${id}.json`);
+export async function getRoute(auth: RwgpsAuth, id: number): Promise<RouteDetail> {
+  const body = await get(auth, `/routes/${id}.json`);
   const r = body?.route ?? body;
 
   const rawPoints: any[] = r?.track_points ?? [];

@@ -9,6 +9,7 @@ class RideApp extends Application.AppBase {
 
     private var _state as Core.RideState or Null;
     private var _recorder as RideRecorder or Null;
+    private var _routes as Array or Null = null;
     private var _alerts as Alerts or Null;
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
@@ -30,10 +31,13 @@ class RideApp extends Application.AppBase {
         var climbWarnAt = _propNum("climbWarnAt", 805);
 
         _state = new Core.RideState(_demo);
-        _recorder = new RideRecorder(_prop("autoPause", true));
+        _recorder = new RideRecorder(_prop("autoPause", true), _subSport());
         _alerts = new Alerts({
             :gear        => _prop("alertGearLimit", true),
+            // Two switches, because they are alerts about different things: one
+            // is the sensor's connectivity, the other is a vehicle closing.
             :radar       => _prop("alertRadarState", true),
+            :radarThreat => _prop("alertRadarThreat", true),
             :offCourse   => _prop("alertOffCourse", true),
             :climb       => _prop("alertClimb", true),
             // Deliberately the same distance the climb strip warns at, so the
@@ -90,6 +94,7 @@ class RideApp extends Application.AppBase {
     public function onTick() as Void {
         if (_state == null) { return; }
 
+
         // Apply a downloaded route before anything else this tick, and do
         // nothing else afterwards: the build is the heaviest work the app does.
         if (_loader != null && (_loader as RouteLoader).hasPending()) {
@@ -139,8 +144,28 @@ class RideApp extends Application.AppBase {
             (_view as RideView).setStatus("NO ROUTES");
             return;
         }
-        (_view as RideView).setStatus(null);
-        WatchUi.pushView(RoutePicker.build(routes as Array),
+        // Hold the list; do NOT show it. The list arriving is not something the
+        // rider did -- it lands a second or two after launch, over BLE, at a
+        // moment nothing predicts. Pushing a menu on top of the ride screen
+        // then puts it under a thumb already reaching for START, and a press
+        // meant for the ride lands on a menu row instead.
+        //
+        // Riding with no route is a normal ride. The ride screen is home in
+        // every case, and loading a route is a menu action.
+        _routes = routes as Array;
+        (_view as RideView).setStatus("ROUTES READY");
+    }
+
+    public function hasRoutes() as Boolean {
+        return _routes != null;
+    }
+
+    //! Open the picker, because the rider asked for it. This is the only path
+    //! that shows it, and it stays available for the whole session rather than
+    //! exactly once.
+    public function showRoutePicker() as Void {
+        if (_routes == null) { return; }
+        WatchUi.pushView(RoutePicker.build(_routes as Array),
                          new RoutePickerDelegate(method(:onRoutePicked)),
                          WatchUi.SLIDE_UP);
     }
@@ -162,14 +187,43 @@ class RideApp extends Application.AppBase {
         return fallback;
     }
 
+    //! Which sub-sport this app run records: road, or gravel.
+    //!
+    //! The property holds a small app code (0 road, 1 gravel) rather than the
+    //! FIT enum, so the settings list stays readable and a number that is
+    //! meaningless as a sub-sport can never be handed to createSession().
+    //!
+    //! The default in `properties.xml` is the whole fix on a sideloaded build:
+    //! settings do not reliably reach Garmin Connect Mobile there, so that
+    //! default is, in practice, the compiled-in value. Road is the default
+    //! because the mislabelling is asymmetric -- a road ride filed as gravel
+    //! loses road segment matching in Strava, while a gravel ride filed as road
+    //! keeps it and only loses the category.
+    private function _subSport() as Number {
+        return (_propNum("sport", 0) == 1)
+            ? Activity.SUB_SPORT_GRAVEL_CYCLING
+            : Activity.SUB_SPORT_ROAD;
+    }
+
     //! The device's own unit setting can change mid-ride. Nothing is cached
     //! from it beyond Units' own lookup, so the screen just follows.
     public function onSettingsChanged() as Void {
         Units.refresh();
     }
 
+    //! Save any open ride on teardown.
+    //!
+    //! The back-button guard only covers the one exit the rider drives. This
+    //! covers the rest -- a system-initiated exit, a low-battery shutdown --
+    //! and it saves unconditionally on purpose: an unwanted FIT is deleted in
+    //! Garmin Connect in five seconds, a lost one is gone.
+    //!
+    //! It cannot cover a hard crash or a battery death, and nothing here can.
     public function onStop(state as Dictionary?) as Void {
         if (_tick != null) { _tick.stop(); }
+        if (_recorder != null && (_recorder as RideRecorder).hasRide()) {
+            (_recorder as RideRecorder).save();
+        }
     }
 
     private function _propNum(key as String, fallback as Number) as Number {
@@ -233,7 +287,8 @@ class RideDelegate extends WatchUi.BehaviorDelegate {
     }
 
     public function onMenu() as Boolean {
-        WatchUi.pushView(RideMenu.build(), new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
+        WatchUi.pushView(RideMenu.build(RideMenu.routesReady(), _recorder),
+                         new RideMenuDelegate(_recorder), WatchUi.SLIDE_UP);
         return true;
     }
 

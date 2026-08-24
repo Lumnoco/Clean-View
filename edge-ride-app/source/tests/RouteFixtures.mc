@@ -206,3 +206,25 @@ function approx(actual as Numeric or Null, expected as Numeric, tol as Numeric) 
     if (d < 0) { d = -d; }
     return d <= tol.toDouble();
 }
+
+//! An out-and-back: north for `n` points, then back down the same line with a
+//! small lateral offset so the two legs are distinct points rather than exact
+//! duplicates. The finish sits one offset-width from the start.
+//!
+//! This is the geometry a nearest-point search cannot resolve on its own -- the
+//! start and finish vertices are metres apart, and the opposing leg is nearer
+//! than the leg you are on for a stretch either side of the turnaround.
+//! `offsetDeg` of 0.00002 is about 1.6 m at the fixture latitude, which is well
+//! inside GPS noise.
+function fixtureOutAndBack(n as Number, offsetDeg as Double) as Array<Double> {
+    var out = [] as Array<Double>;
+    for (var i = 0; i < n; i++) {
+        out.add(FIX_LAT0 + i * 0.0001d);
+        out.add(FIX_LON0);
+    }
+    for (var i = n - 1; i >= 0; i--) {
+        out.add(FIX_LAT0 + i * 0.0001d);
+        out.add(FIX_LON0 + offsetDeg);
+    }
+    return out;
+}

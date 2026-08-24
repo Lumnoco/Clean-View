@@ -96,3 +96,69 @@ function cues_emptyNameReadsAsNull(logger as Test.Logger) as Boolean {
     Test.assert(s.nextName() == null);
     return true;
 }
+
+//! A cue whose manoeuvre we could not map must not become a straight-on.
+//!
+//! It used to. `TURN_STRAIGHT` was the ingest default for a missing or
+//! non-numeric type, so an unmapped manoeuvre arrived at the banner as a
+//! confident instruction to carry on -- indistinguishable from a correct one,
+//! at a junction where you were supposed to turn. That is the worst available
+//! failure mode: a rider who has learned to trust the banner rides past.
+(:test)
+function cues_unmappedTypeIsUnknownNotStraight(logger as Test.Logger) as Boolean {
+    var s = new Core.CueSheet();
+    s.load([
+        { "d" => 100.0, "n" => "No Type Here" },
+        { "d" => 200.0, "t" => "left", "n" => "String Type" },
+        { "d" => 300.0, "t" => Core.TURN_STRAIGHT, "n" => "Genuinely Straight" }
+    ] as Array);
+    s.locate(0.0);
+
+    Test.assertEqualMessage(s.nextType(), Core.TURN_UNKNOWN,
+        "a missing type is unknown, not straight");
+
+    s.locate(150.0);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_UNKNOWN,
+        "a non-numeric type is unknown, not straight");
+
+    // And a real straight-on still reads as one, so the honesty above did not
+    // cost us the manoeuvre it is easily confused with.
+    s.locate(250.0);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_STRAIGHT,
+        "a genuine straight-on survives");
+    return true;
+}
+
+//! The turn after the next one. "Left, then immediate right" is ordinary on
+//! gravel, and the whole list has always been in memory -- this only reads one
+//! index further along it.
+(:test)
+function cues_afterNextIsTheOneBeyond(logger as Test.Logger) as Boolean {
+    var s = _sheet();   // 100 right, 500 left, 900 slight right
+
+    s.locate(0.0);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_RIGHT, "next is the first");
+    Test.assertEqualMessage(s.afterType(), Core.TURN_LEFT, "after-next is the second");
+    Test.assertMessage(approx(s.afterDistance(), 500.0, 0.01),
+        "after-next distance is measured from the rider, not from the next turn");
+
+    // Past the first: the pair shifts along together.
+    s.locate(200.0);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_LEFT, "next moved on");
+    Test.assertEqualMessage(s.afterType(), Core.TURN_SLIGHT_RIGHT, "so did after-next");
+    Test.assertMessage(approx(s.afterDistance(), 700.0, 0.01), "and it closes as you ride");
+
+    // On the last turn there is nothing beyond it. Saying TURN_NONE and null
+    // is how the banner knows to draw no second line at all, rather than
+    // inventing one.
+    s.locate(600.0);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_SLIGHT_RIGHT, "on the last cue");
+    Test.assertEqualMessage(s.afterType(), Core.TURN_NONE, "nothing beyond the last");
+    Test.assert(s.afterDistance() == null);
+
+    // Past the end entirely: still safe, still silent.
+    s.locate(2000.0);
+    Test.assertEqualMessage(s.afterType(), Core.TURN_NONE, "past the end");
+    Test.assert(s.afterDistance() == null);
+    return true;
+}

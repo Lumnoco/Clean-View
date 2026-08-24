@@ -59,3 +59,9 @@ tested, which is exactly why core is kept free of UI.
 Read `ARCHITECTURE.md`. Several decisions there were settled by experiment
 (notably that data fields cannot render maps) and should not be reopened without
 new evidence.
+
+## Linear first
+
+Every change starts as a Linear issue in the **Garmin Ride App** project and is
+done against it — including small fixes. See `CLAUDE.md` for what belongs in the
+issue and why.

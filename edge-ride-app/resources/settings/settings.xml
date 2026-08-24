@@ -14,6 +14,12 @@
             <listEntry value="3219">@Strings.cwTwo</listEntry>
         </settingConfig>
     </setting>
+    <setting propertyKey="@Properties.sport" title="@Strings.sSport">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.spRoad</listEntry>
+            <listEntry value="1">@Strings.spGravel</listEntry>
+        </settingConfig>
+    </setting>
     <setting propertyKey="@Properties.autoPause" title="@Strings.sAutoPause">
         <settingConfig type="boolean"/>
     </setting>
@@ -21,6 +27,9 @@
         <settingConfig type="boolean"/>
     </setting>
     <setting propertyKey="@Properties.alertRadarState" title="@Strings.sAlertRadar">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.alertRadarThreat" title="@Strings.sAlertRadarThreat">
         <settingConfig type="boolean"/>
     </setting>
     <setting propertyKey="@Properties.alertOffCourse" title="@Strings.sAlertOffCourse">
