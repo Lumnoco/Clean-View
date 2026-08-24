@@ -194,6 +194,10 @@ class RideRecorder {
     //! next ride of the same app run. Ending a ride is also what re-opens it to
     //! change, since setSubSport() only refuses while a session is open.
     private function _end(newState as Number) as Void {
+        // Telemetry fields belong to the session that made them; holding one
+        // past its end is a dangling handle. Both paths come through here for
+        // the same reason every other per-ride field does.
+        if (_log != null) { (_log as RideLog).detach(); }
         _session = null;
         _state = newState;
         _laps = 0;

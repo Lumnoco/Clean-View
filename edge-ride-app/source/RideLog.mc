@@ -141,6 +141,29 @@ class RideLog {
         }
     }
 
+    //! The session these fields belonged to has ended.
+    //!
+    //! A `FitContributor.Field` is owned by the session that created it, so
+    //! holding one past the end of that session is holding a dangling handle:
+    //! writing to it throws Invalid Value, and -- worse -- leaving `_attached`
+    //! true makes the *next* `attach()` return early, so the next ride silently
+    //! records no telemetry at all while aiming its writes at a dead session.
+    //!
+    //! Reproduced as `savecrash_secondRideAfterASave` before it was fixed.
+    //! Both ways of ending a ride must come through here, which is the same
+    //! argument KEV-97 made for `_end()` -- and this is exactly the asymmetry
+    //! that issue removed, reintroduced by telemetry a few hours later:
+    //! `save()` called `finish()` and `discard()` called nothing.
+    public function detach() as Void {
+        _offCourse = null; _gps = null; _threat = null;
+        _hrZone = null; _coreMs = null;
+        _alertsField = null; _retriesField = null; _worstField = null;
+        _attached = false;
+        _alerts = 0;
+        _retries = 0;
+        _worstSeen = 0;
+    }
+
     //! Alert transitions, as a bitmask from Alerts.lastEvents().
     public function alerts(mask as Number) as Void {
         if (mask == 0) { return; }
