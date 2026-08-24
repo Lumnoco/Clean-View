@@ -277,6 +277,22 @@ module Core {
         //! Douglas-Peucker at the configured tolerance, then, only if the result
         //! still exceeds the point budget, again at a doubled tolerance until it
         //! fits. Memory is a hard constraint; fidelity is a preference.
+        //!
+        //! **No downloaded route reaches the Douglas-Peucker branch** (KEV-75).
+        //! `RouteLoader.applyPending` passes `:decimate => false`, because the
+        //! proxy has already simplified at 3 m -- and simplifying twice costs
+        //! watchdog budget to lose fidelity that was already paid for. On device
+        //! this ran 5270 ms once and caused a crash that looked like it came
+        //! from the climb profile, which is why the production path avoids it.
+        //!
+        //! It is kept, not deleted, for two reasons. The demo still exercises
+        //! it: `DemoRide.coords()` loads with no options, so `_decimate`
+        //! defaults true and the branch runs on every demo start. And it is the
+        //! fallback if the proxy ever serves raw points -- a route that arrives
+        //! unsimplified would otherwise blow the point budget with no recourse.
+        //!
+        //! The memory backstop below it is *not* dead: it runs whichever branch
+        //! is taken, and it is the thing that actually protects the device.
         private function decimateToBudget(
             rawLat as Array<Double>, rawLon as Array<Double>, n as Number
         ) as Array {

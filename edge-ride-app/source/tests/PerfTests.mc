@@ -172,5 +172,18 @@ function perf_locateWhileOffCourse(logger as Test.Logger) as Boolean {
     // nearest-point search over a thousand short segments.
     Test.assertMessage(perCall < 50.0,
         "locate() off course took " + perCall + " ms/call — too slow to run every second");
+
+    // The on-course case had no assertion at all, only a log line -- and it is
+    // the one that runs 3599 seconds out of every 3600. Off course is the
+    // expensive path but the rare one; a regression in the *local* search would
+    // have slipped past this test entirely (KEV-75).
+    var onPerCall = onMs / 100.0;
+    Test.assertMessage(onPerCall <= perCall + 1.0,
+        "on course must not cost more than off course: the local search exists "
+        + "to avoid the full scan, so " + onPerCall + " vs " + perCall
+        + " ms/call means it is not being used");
+    Test.assertMessage(onPerCall < 20.0,
+        "locate() on course took " + onPerCall + " ms/call — this runs every "
+        + "second of every ride");
     return true;
 }
