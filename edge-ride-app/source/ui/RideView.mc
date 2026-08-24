@@ -35,9 +35,7 @@ class RideView extends WatchUi.MapTrackView {
     //! is additionally gated on _demo: a made-up number must not be able to
     //! reach the screen unmarked by any route through this class.
     private var _demo as Boolean = false;
-    private var _fakeGear as Number = -1;
     private var _fakeSpeed as Float or Null = null;
-    private var _fakeHr as Number = -1;
 
     public function initialize(state as Core.RideState, recorder as RideRecorder) {
         MapTrackView.initialize();
@@ -61,20 +59,12 @@ class RideView extends WatchUi.MapTrackView {
     }
 
 
-    public function setFakeGear(index as Number) as Void {
-        _fakeGear = index;
-    }
-
     public function setFakeSpeed(mps as Float or Null) as Void {
         _fakeSpeed = mps;
     }
 
     public function setClimbWarnAt(metres as Number) as Void {
         _climbWarnAt = metres;
-    }
-
-    public function setFakeHeartRate(bpm as Number) as Void {
-        _fakeHr = bpm;
     }
 
     //! Transient message shown where the recording state normally sits: route
@@ -722,11 +712,11 @@ class RideView extends WatchUi.MapTrackView {
         return HrZones.isUsable(z as Array<Number>) ? (z as Array<Number>) : null;
     }
 
+    //! From core, not from Activity.Info. The view does not read sensors
+    //! (KEV-73): everything on screen and every alert now describes the same
+    //! instant because both read the same cached value.
     private function _hrValue(info as Activity.Info or Null) as Number or Null {
-        if (info != null && (info has :currentHeartRate) && info.currentHeartRate != null) {
-            return info.currentHeartRate as Number;
-        }
-        return (_demo && _fakeHr >= 0) ? _fakeHr : null;
+        return _state.heartRate();
     }
 
     //! 1-based zone, or null when we cannot say. The walk itself lives in
@@ -812,11 +802,7 @@ class RideView extends WatchUi.MapTrackView {
     //! Gear as a plain position number, 1-based. On a 1x drivetrain the cog
     //! index is what you actually think in; tooth counts are noise.
     private function _gear(info as Activity.Info or Null) as String {
-        var index = null;
-        if (info != null && (info has :rearDerailleurIndex)) {
-            index = info.rearDerailleurIndex;
-        }
-        if (_demo && _fakeGear >= 0) { index = _fakeGear; }
+        var index = _state.gearIndex();
         if (index == null) { return "--"; }
         return (index + 1).toString();
     }

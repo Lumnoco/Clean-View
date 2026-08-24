@@ -117,15 +117,14 @@ class Alerts {
         }
     }
 
+    //! `info` is no longer read here: gear comes from `state`, which unpacked
+    //! it from the same Activity.Info this tick (KEV-73). Two readers of the
+    //! same sensor is how a tone and a screen end up describing different
+    //! instants. Kept in the signature because callers hold it and a future
+    //! alert may need something core does not carry.
     public function update(state as Core.RideState, info as Activity.Info or Null) as Void {
-        var index = null;
-        var count = null;
-        if (info != null) {
-            // Optional Info fields must be probed with `has`: reading an absent
-            // one is a hard crash, not a null.
-            index = (info has :rearDerailleurIndex) ? info.rearDerailleurIndex : null;
-            count = (info has :rearDerailleurMax) ? info.rearDerailleurMax : null;
-        }
+        var index = state.gearIndex();
+        var count = state.gearCount();
 
         var next = state.nextClimb();
 

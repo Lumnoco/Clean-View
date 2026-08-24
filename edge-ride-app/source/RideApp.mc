@@ -57,8 +57,8 @@ class RideApp extends Application.AppBase {
 
         if (_demo) {
             _radarWalk = new DemoRide.RadarWalk();
-            _view.setFakeGear(5);
-            _view.setFakeHeartRate(148);
+            // Gear and heart rate stand-ins live in Core.RideState now
+            // (KEV-73), armed by the same demo flag it was constructed with.
         }
 
         // App settings win when present; otherwise fall back to the compiled-in
