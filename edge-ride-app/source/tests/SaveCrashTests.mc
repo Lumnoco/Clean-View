@@ -91,3 +91,57 @@ function savecrash_secondRideAfterASave(logger as Test.Logger) as Boolean {
     Test.assertEqualMessage(r.state(), RideRecorder.SAVED, "a second ride saves too");
     return true;
 }
+
+//! The actual field crash, 2026-08-24 (KEV-102).
+//!
+//! The trace pointed at RideLog._set, one tick *after* the ride ended:
+//!
+//!   RideLog.mc:181 _set  <- setData on a field whose session had closed
+//!   RideLog.mc:121 record
+//!   RideApp.mc:169 onTick
+//!
+//! Save closed the session; the next tick sampled into fields that no longer
+//! belonged to anything. From the saddle it looked like save crashed the app.
+//! It is also why the try/catch in _set did not help: "Invalid Value" is an
+//! Error, not an Exception, and a bare catch never sees it. The only fix that
+//! works is not making the call.
+(:test)
+function savecrash_tickAfterSavingDoesNotWriteToDeadFields(logger as Test.Logger) as Boolean {
+    if (!(Toybox has :ActivityRecording)) { return true; }
+
+    var r = new RideRecorder(true, Activity.SUB_SPORT_ROAD);
+    var log = new RideLog();
+    r.setLog(log);
+    var state = new Core.RideState(false);
+
+    r.start();
+    Test.assertMessage(log.isAttached(), "fields exist while the ride is open");
+    log.record(state, null, 4, 3);
+
+    r.save();
+    Test.assertMessage(!log.isAttached(),
+        "ending the ride must release the fields -- they belong to the session");
+
+    // The tick that crashed on the bike.
+    log.record(state, null, 4, 3);
+    log.record(state, null, 7, 2);
+    logger.debug("survived two ticks after save");
+    return true;
+}
+
+//! The same, one tick after a discard.
+(:test)
+function savecrash_tickAfterDiscardingDoesNotWriteToDeadFields(logger as Test.Logger) as Boolean {
+    if (!(Toybox has :ActivityRecording)) { return true; }
+
+    var r = new RideRecorder(true, Activity.SUB_SPORT_ROAD);
+    var log = new RideLog();
+    r.setLog(log);
+    var state = new Core.RideState(false);
+
+    r.start();
+    r.discard();
+    Test.assertMessage(!log.isAttached(), "discard releases the fields too");
+    log.record(state, null, 4, 3);
+    return true;
+}

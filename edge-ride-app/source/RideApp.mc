@@ -164,7 +164,19 @@ class RideApp extends Application.AppBase {
         if (_recorder != null) { _recorder.onTick(speed); }
         if (_alerts != null) { _alerts.update(_state, info); }
 
-        if (_log != null) {
+        // Only sample while a ride is actually open.
+        //
+        // The field test crashed here: save closed the session, this tick ran a
+        // second later, and setData on a field belonging to the closed session
+        // threw Invalid Value. RideLog.detach() now clears the fields when the
+        // ride ends, and this is the second line of defence -- the write is not
+        // attempted at all unless there is a session to write to.
+        //
+        // Belt and braces on purpose, because the try/catch inside RideLog is
+        // not the safety net it looks like: "Invalid Value" is an Error, not an
+        // Exception, and a bare catch does not see it. The only reliable guard
+        // is not making the call.
+        if (_log != null && _recorder != null && (_recorder as RideRecorder).hasRide()) {
             var log = _log as RideLog;
             log.record(_state, info, coreMs,
                        (_view == null) ? null : (_view as RideView).hrZone(info));
