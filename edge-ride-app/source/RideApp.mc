@@ -19,6 +19,7 @@ class RideApp extends Application.AppBase {
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
     private var _pendingRouteList as Boolean = false;
+    private var _pendingCachedRoute as Boolean = false;
     private var _demo as Boolean = false;
 
     public function initialize() {
@@ -62,6 +63,15 @@ class RideApp extends Application.AppBase {
                                   _propStr("proxyToken", Config.PROXY_TOKEN));
         _loader = new RouteLoader(_state, _view);
 
+        // The last downloaded route is replayed from storage on every start,
+        // whether or not a proxy is configured and whether or not a phone is in
+        // range. That is the whole point of KEV-68: the stated normal case for
+        // this app is a trailhead with no signal, and until now that was the
+        // one case it could not serve. Deferred to the first tick with the
+        // route list, for the same reason -- and skipped in demo, which walks
+        // its own built-in route.
+        _pendingCachedRoute = !_demo;
+
         if ((_client as RouteClient).isConfigured()) {
             // Deferred to the first tick, not started here: a web request from
             // getInitialView runs before the view is on screen and the app is
@@ -103,6 +113,17 @@ class RideApp extends Application.AppBase {
             var raw = (_radarWalk as DemoRide.RadarWalk).step(System.getTimer());
             if (raw != null) {
                 _state.ingestRadar(raw as Array<Array>, System.getTimer());
+            }
+        }
+
+        if (_pendingCachedRoute) {
+            _pendingCachedRoute = false;
+            try {
+                (_client as RouteClient).loadFromCache(_loader as RouteLoader);
+            } catch (e) {
+                // A cache that will not read must never cost the rider the
+                // ride. Silent on purpose: the pill belongs to the route list,
+                // and "there was nothing cached" is the ordinary case anyway.
             }
         }
 
@@ -153,7 +174,12 @@ class RideApp extends Application.AppBase {
         // Riding with no route is a normal ride. The ride screen is home in
         // every case, and loading a route is a menu action.
         _routes = routes as Array;
-        (_view as RideView).setStatus("ROUTES READY");
+        // Do not overwrite the cached-route pill with ROUTES READY. A rider
+        // riding yesterday's cached line needs to keep seeing that it is
+        // cached; that the list has also arrived is the less useful fact, and
+        // "Load route" is in the menu either way.
+        var cached = (_loader != null) && (_loader as RouteLoader).isCached();
+        (_view as RideView).setStatus(cached ? "CACHED ROUTE" : "ROUTES READY");
     }
 
     public function hasRoutes() as Boolean {
@@ -173,6 +199,9 @@ class RideApp extends Application.AppBase {
     public function onRoutePicked(id as Number) as Void {
         if (_client == null || _loader == null) { return; }
         try {
+            // A fresh download replaces the cached route on screen and in
+            // storage, so the pill stops saying CACHED.
+            (_loader as RouteLoader).beginDownload();
             (_client as RouteClient).load(id, _loader as RouteLoader);
         } catch (e) {
             (_view as RideView).setStatus("ROUTE LOAD FAILED");

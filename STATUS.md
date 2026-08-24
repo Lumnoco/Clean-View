@@ -161,6 +161,14 @@ Everything here is a question only a moving bike answers.
   be** -- the Edge has no vibration motor (see the constraints above). A car
   closing fast now has its own tone (KEV-49); whether its rhythm reads as
   different from the off-course tone at speed is a question for the road.
+- **The route cache (KEV-68).** A completed download is now written to
+  `Application.Storage` as its base64 chunks and replayed on the next start with
+  no network and no proxy configured — the trailhead case, which the docs
+  claimed for months and the code never did. Unit tests cover the save/replay
+  logic against a fake store; **nothing has yet round-tripped through a real
+  `Application.Storage`, on the simulator or on device.** The two questions a
+  bike answers: does a 102 km route actually fit in the store, and does
+  replaying ~30 chunks at 50 ms each stay under the watchdog on real hardware.
 - The off-course band as a *sound* and on a real ride. It renders correctly
   (KEV-80) but has never been triggered by an actual departure from a route.
 - Every button.
@@ -309,8 +317,6 @@ freely. 48 of 66 issues closed. Open, roughly in the order that matters:
   `RideView.mc` is free again, so this is the natural next piece of work.
 - **KEV-67** the remaining `locate()` cost; **KEV-84**, **KEV-86** the unseen
   render paths
-- **KEV-68** there is no route cache but `docs/wire-format.md` says there is --
-  the stated normal case (trailhead, no signal) is the one case that cannot work
 - **KEV-75** Douglas-Peucker is dead on the production path
 - **KEV-79** maintainability sweep; **KEV-54** on-device settings;
   **KEV-56** map zoom
