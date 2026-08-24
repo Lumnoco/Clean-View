@@ -80,8 +80,12 @@ class RouteLoader extends RouteListener {
     //! it on the next tick gives that work a callback of its own.
     public function onRouteLoaded(name as String, coords as Array<Numeric>, cues as Array) as Void {
         if (_log != null) {
+            // Three numbers a point, not two: the wire carries elevation
+            // interleaved with each coordinate. Dividing by 2 reported 1702
+            // points for a 1135-point route and sent me looking for a
+            // truncated cache that did not exist.
             (_log as RideLog).event("route loaded: " + name + " points="
-                                    + (coords.size() / 2) + " cues=" + cues.size());
+                                    + (coords.size() / 3) + " cues=" + cues.size());
         }
         _pending = coords;
         _pendingCues = cues;
