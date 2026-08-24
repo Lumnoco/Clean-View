@@ -71,9 +71,16 @@ most, which stays inside the JSON ceiling once notes are dropped.
 `d` is metres along the route, `t` is a `Core.TURN_*` value, `n` is the street.
 
 Turn types are mapped **in the proxy**, not on the device, so adapting to a
-RideWithGPS change is a Worker deploy rather than a firmware sideload. Unknown
-types degrade to `TURN_STRAIGHT` rather than being dropped: a cue in the wrong
-shape is better than a missing turn.
+RideWithGPS change is a Worker deploy rather than a firmware sideload. An
+unreadable navigational cue degrades to `TURN_UNKNOWN` (10) rather than being
+dropped, and the device draws it as a ringed question mark: the junction is
+real, the manoeuvre is not, and the rider looks up.
+
+It used to degrade to `TURN_STRAIGHT`, which was worse than a missing turn
+rather than better -- a straight-on arrow is not a vaguer instruction, it is a
+confident instruction to ride past the junction you meant to turn at (KEV-84).
+Non-navigational course points -- food, water, summits -- are still dropped
+outright; they are not turns.
 
 This is the whole reason the proxy exists. The Garmin SDK exposes **no** turn
 maneuver type — only `nameOfNextPoint` as a string — so our turn banner can only
