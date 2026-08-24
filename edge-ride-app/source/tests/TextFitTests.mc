@@ -94,3 +94,52 @@ function textfit_boundsAVeryLongName(logger as Test.Logger) as Boolean {
     Test.assertMessage(dc.getTextWidthInPixels(out, Graphics.FONT_MEDIUM) <= 120, "and fit");
     return true;
 }
+
+// -- KEV-107: the route picker clips names too ------------------------------
+
+//! `Menu2` clips a long row label itself, mid-word and hard against the pixel
+//! edge, so nothing says the name continues -- a real row read `Hilary has
+//! Stupid Work but we rid`. The picker now clips through TextFit first.
+//!
+//! These assert behaviour, not pixels. The row's true width and font belong to
+//! the SDK and cannot be read from here, so the width RoutePicker uses is an
+//! estimate; what must hold is that a long name comes back shortened and
+//! marked, a short one comes back untouched, and neither ever comes back empty.
+(:test)
+function picker_clipsALongRouteNameWithAnEllipsis(logger as Test.Logger) as Boolean {
+    var dc = _dc();
+    var long = "Hilary has Stupid Work but we ride anyway and it is lovely";
+
+    var out = RoutePicker.fit(dc, long);
+    logger.debug("clipped to: " + out);
+
+    Test.assertMessage(out.length() > 0, "a row the rider cannot read is not a fix");
+    Test.assertMessage(out.length() < long.length(), "a name that long has to be cut");
+    Test.assertMessage(
+        out.substring(out.length() - 1, out.length()).equals("…"),
+        "and the cut has to say so, got: " + out
+    );
+    return true;
+}
+
+//! A name that fits is passed through character for character. The ellipsis is
+//! for names that were going to be truncated anyway -- it must never appear on
+//! a row that had room.
+(:test)
+function picker_leavesAShortRouteNameAlone(logger as Test.Logger) as Boolean {
+    var dc = _dc();
+    Test.assertEqualMessage(RoutePicker.fit(dc, "test home"), "test home",
+        "a short name is not the SDK's problem or ours");
+    return true;
+}
+
+//! Without buffered bitmaps there is no Dc to measure in, and the honest
+//! answer is the unclipped name and the SDK's own behaviour -- not a crash and
+//! not an empty row.
+(:test)
+function picker_withoutADcTheNameGoesThroughUntouched(logger as Test.Logger) as Boolean {
+    var name = "Hilary has Stupid Work but we ride anyway";
+    Test.assertEqualMessage(RoutePicker.fit(null, name), name,
+        "no measuring surface means no clipping, not no name");
+    return true;
+}
