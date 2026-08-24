@@ -142,7 +142,7 @@ class RideTick {
                 } catch (e) {
                     // Never let a route problem take the ride down: the rest of
                     // the app is useful without one.
-                    if (_view != null) { (_view as RideView).setStatus("ROUTE LIST FAILED"); }
+                    if (_view != null) { (_view as RideView).setStatus("ROUTE LIST FAILED", RideView.STATUS_FAILURE); }
                 }
             }
         }

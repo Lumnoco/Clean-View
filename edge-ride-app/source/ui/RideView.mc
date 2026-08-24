@@ -33,6 +33,7 @@ class RideView extends WatchUi.MapTrackView {
     private var _recorder as RideRecorder;
     private var _climbWarnAt as Number = 805;
     private var _status as String or Null = null;
+    private var _statusKind as Number = 0;
     private var _polyVersion as Number = -1;
 
     //! Demo stand-ins. Set only when DemoRide.enabled(), and every read of them
@@ -75,16 +76,37 @@ class RideView extends WatchUi.MapTrackView {
         _climbWarnAt = metres;
     }
 
+    //! What kind of thing the status pill is saying.
+    //!
+    //! Failure and progress used to be styled identically -- `NO ROUTE PROXY`
+    //! and `LOADING ROUTES` were the same blue -- so the one element that
+    //! distinguishes a broken first run from a normal one did not distinguish
+    //! itself. Since KEV-93 removed the automatic picker, this pill is the
+    //! *only* thing reporting route state, which makes that worse rather than
+    //! cosmetic (KEV-90).
+    enum StatusKind {
+        STATUS_PROGRESS = 0,   // transient and expected: downloading, building
+        STATUS_READY    = 1,   // settled and fine: routes available, cached
+        STATUS_FAILURE  = 2    // something did not work and will not fix itself
+    }
+
     //! Transient message shown where the recording state normally sits: route
     //! downloads, proxy errors. Null clears it.
-    public function setStatus(text as String or Null) as Void {
+    public function setStatus(text as String or Null, kind as Number) as Void {
         _status = text;
+        _statusKind = kind;
         // Guarded: setStatus can be called before the view is on screen, and a
         // repaint request at that point is not valid.
         try {
             WatchUi.requestUpdate();
         } catch (e) {
         }
+    }
+
+    private function _statusColor() as Graphics.ColorType {
+        if (_statusKind == STATUS_FAILURE) { return Theme.DANGER; }
+        if (_statusKind == STATUS_READY) { return Theme.CLEAR; }
+        return Theme.ACCENT;
     }
 
     //! Rebuild the route line only when core reports a new window; rebuilding a
@@ -214,7 +236,7 @@ class RideView extends WatchUi.MapTrackView {
         // it is what the rider is waiting on. They share a row because they are
         // never both worth the space.
         if (_status != null) {
-            _pill(dc, _status as String, Theme.ACCENT, 0);
+            _pill(dc, _status as String, _statusColor(), 0);
         } else if (!_recorder.isRecording()) {
             var text = "NOT RECORDING";
             var color = Theme.DANGER;

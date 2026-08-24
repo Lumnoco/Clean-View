@@ -35,7 +35,7 @@ class RouteLoader extends RouteListener {
     //! A cached load has begun. Cleared by the next fresh download.
     public function onRouteFromCache(name as String) as Void {
         _cached = true;
-        _view.setStatus("CACHED ROUTE");
+        _view.setStatus("CACHED ROUTE", RideView.STATUS_READY);
     }
 
     public function onRouteProgress(chunk as Number, total as Number) as Void {
@@ -43,7 +43,7 @@ class RouteLoader extends RouteListener {
         // rider is owed the difference, because a cached line may have been
         // edited in RideWithGPS since. Same shape, different word.
         var what = _cached ? "CACHED " : "ROUTE ";
-        _view.setStatus(what + (chunk + 1).toString() + "/" + total.toString());
+        _view.setStatus(what + (chunk + 1).toString() + "/" + total.toString(), RideView.STATUS_PROGRESS);
     }
 
     //! Say a retry is happening, rather than leaving the progress text frozen.
@@ -65,10 +65,10 @@ class RouteLoader extends RouteListener {
             (_log as RideLog).retry("chunk=" + chunk + " attempt=" + attempt);
         }
         if (chunk < 0) {
-            _view.setStatus("ROUTE INFO RETRY");
+            _view.setStatus("ROUTE INFO RETRY", RideView.STATUS_PROGRESS);
             return;
         }
-        _view.setStatus("CHUNK " + (chunk + 1).toString() + " RETRY");
+        _view.setStatus("CHUNK " + (chunk + 1).toString() + " RETRY", RideView.STATUS_PROGRESS);
     }
 
     private var _pending as Array<Numeric> or Null = null;
@@ -89,7 +89,7 @@ class RouteLoader extends RouteListener {
         }
         _pending = coords;
         _pendingCues = cues;
-        _view.setStatus("BUILDING ROUTE");
+        _view.setStatus("BUILDING ROUTE", RideView.STATUS_PROGRESS);
     }
 
     public function hasPending() as Boolean {
@@ -116,7 +116,7 @@ class RouteLoader extends RouteListener {
         // tell whether the line was edited in RideWithGPS after it was cached,
         // so the honest thing is to keep saying where it came from rather than
         // clear the pill and let it pass for a fresh download.
-        _view.setStatus(_cached ? "CACHED ROUTE" : null);
+        _view.setStatus(_cached ? "CACHED ROUTE" : null, RideView.STATUS_READY);
         return true;
     }
 
@@ -124,6 +124,6 @@ class RouteLoader extends RouteListener {
         if (_log != null) { (_log as RideLog).event("route error: " + message); }
         // Left on screen rather than cleared: a rider who set off believing a
         // route had loaded would find out at the first junction.
-        _view.setStatus(message.toUpper());
+        _view.setStatus(message.toUpper(), RideView.STATUS_FAILURE);
     }
 }

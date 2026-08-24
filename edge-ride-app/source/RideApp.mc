@@ -94,7 +94,7 @@ class RideApp extends Application.AppBase {
             // getInitialView runs before the view is on screen and the app is
             // fully started, which takes the app down with a Connect IQ error.
             (_ticker as RideTick).requestRouteList();
-            _view.setStatus("LOADING ROUTES");
+            _view.setStatus("LOADING ROUTES", RideView.STATUS_PROGRESS);
         } else if (_demo) {
             // No proxy, but the demo is armed: walk the built-in route so the
             // map and the window paging can be exercised without riding.
@@ -105,7 +105,7 @@ class RideApp extends Application.AppBase {
         } else {
             // No proxy and no demo. Say so plainly: the app is still useful as
             // a recorder, and inventing a route to look busy would be worse.
-            _view.setStatus("NO ROUTE PROXY");
+            _view.setStatus("NO ROUTE PROXY", RideView.STATUS_FAILURE);
         }
         _view.setClimbWarnAt(climbWarnAt);
         _view.setBannerLeadAt(_propNum("bannerLeadAt", 500));
@@ -137,11 +137,11 @@ class RideApp extends Application.AppBase {
     public function onRoutes(routes as Array or Null, error as String or Null) as Void {
         if (_view == null) { return; }
         if (error != null || routes == null) {
-            (_view as RideView).setStatus(((error == null) ? "no routes" : error).toUpper());
+            (_view as RideView).setStatus(((error == null) ? "no routes" : error).toUpper(), RideView.STATUS_FAILURE);
             return;
         }
         if ((routes as Array).size() == 0) {
-            (_view as RideView).setStatus("NO ROUTES");
+            (_view as RideView).setStatus("NO ROUTES", RideView.STATUS_FAILURE);
             return;
         }
         // Hold the list; do NOT show it. The list arriving is not something the
@@ -158,7 +158,7 @@ class RideApp extends Application.AppBase {
         // cached; that the list has also arrived is the less useful fact, and
         // "Load route" is in the menu either way.
         var cached = (_loader != null) && (_loader as RouteLoader).isCached();
-        (_view as RideView).setStatus(cached ? "CACHED ROUTE" : "ROUTES READY");
+        (_view as RideView).setStatus(cached ? "CACHED ROUTE" : "ROUTES READY", RideView.STATUS_READY);
     }
 
     public function hasRoutes() as Boolean {
@@ -183,7 +183,7 @@ class RideApp extends Application.AppBase {
             (_loader as RouteLoader).beginDownload();
             (_client as RouteClient).load(id, _loader as RouteLoader);
         } catch (e) {
-            (_view as RideView).setStatus("ROUTE LOAD FAILED");
+            (_view as RideView).setStatus("ROUTE LOAD FAILED", RideView.STATUS_FAILURE);
         }
     }
 
