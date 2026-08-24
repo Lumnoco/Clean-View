@@ -55,7 +55,7 @@ new Core.RideState(demo)     // demo=true returns plausible values for UI work
 state.update(info)           // once per second; typed Activity.Info or Null
 ```
 
-`update(info)` is the production entry point, called from `RideApp.onTick()`. It
+`update(info)` is the production entry point, called from `RideTick.tick()`. It
 unpacks `Activity.Info` — probing optional fields with `has`, because reading an
 absent one is a hard crash rather than a null — and hands plain numbers to
 `updateFrom`.
@@ -84,7 +84,7 @@ cue sheet, so `loadCues` must follow every `loadRoute*`.
 
 | Method | Why it exists | Callers today |
 |---|---|---|
-| `updateFrom(lat, lon, speed)` | A populated `Activity.Info` cannot be constructed in a test. The unpacking above it is the part that must run on a device. | `CoreTests`, `ClimbTests`, `OffCourseTests` — **and `RideApp.onTick()` for the demo rider**, so this is not test-only |
+| `updateFrom(lat, lon, speed)` | A populated `Activity.Info` cannot be constructed in a test. The unpacking above it is the part that must run on a device. | `CoreTests`, `ClimbTests`, `OffCourseTests` — **and `RideTick.tick()` for the demo rider**, so this is not test-only |
 | `ingestRadar(raw, nowMs)` | `AntPlus.RadarTarget` cannot be constructed in a test, and the clock has to be injectable to test the 5 s staleness edge | **none** — the radar tests drive `Core.Radar.ingest` directly |
 | `setRoute(route)` | Escape hatch for a pre-built `Route`, intended for the RideWithGPS ingestion path | **none** |
 | `route()` | Reaches past the contract at the `Route` model | **none** |
