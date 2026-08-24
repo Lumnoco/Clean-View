@@ -240,6 +240,12 @@ class RouteClient {
 
         var d = data as Dictionary;
         _chunks = numberOf(d["chunks"], 0);
+        // The manifest's own total, handed on for comparison against the sum
+        // the device is about to make of the same points (KEV-106).
+        var total = d["totalDistance"];
+        if (total instanceof Lang.Number || total instanceof Lang.Float) {
+            (_listener as RouteListener).onRouteTotal((total as Numeric).toFloat());
+        }
         _name = (d["name"] instanceof Lang.String) ? d["name"] as String : "Route";
         var cues = d["cues"];
         _cues = (cues instanceof Lang.Array) ? cues as Array : [];
@@ -710,6 +716,18 @@ class RouteListener {
     //! in RideWithGPS since it was downloaded, and the device has no way to
     //! know. The rider should be able to see which line they are following.
     public function onRouteFromCache(name as String) as Void {}
+
+    //! The proxy's own total for this route, in metres, from the manifest.
+    //!
+    //! Reported rather than used (KEV-106). The proxy measures the *simplified*
+    //! polyline, in its own flat-earth frame, and remaps the cue distances into
+    //! that same frame -- so this is the frame every turn instruction is
+    //! expressed in. The device then sums the same points again in its own
+    //! frame and rides on that. The two ought to agree closely and nobody has
+    //! ever checked, which is why this is logged.
+    //!
+    //! @param metres the manifest's totalDistance
+    public function onRouteTotal(metres as Float) as Void {}
 
     //! @param coords interleaved [lat, lon, elevation, ...]
     public function onRouteLoaded(name as String, coords as Array<Numeric>, cues as Array) as Void {}

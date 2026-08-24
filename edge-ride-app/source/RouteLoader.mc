@@ -19,12 +19,36 @@ class RouteLoader extends RouteListener {
     //! True while the route being loaded, or already loaded, came from storage.
     private var _cached as Boolean = false;
 
+    //! The two totals this route was advertised with, for the comparison in
+    //! applyPending (KEV-106). Null when unknown: a cached route has no
+    //! manifest and no picker row behind it.
+    private var _proxyTotal as Float or Null = null;
+    private var _listedTotal as Float or Null = null;
+
     //! A fresh download is starting, so the route is about to stop being a
     //! cached one. Called by whoever drives RouteClient.load; there is no
     //! listener callback for "a download began", and inventing one whose only
     //! job is to clear a flag would be worse than saying it here.
     public function beginDownload() as Void {
         _cached = false;
+        _proxyTotal = null;
+        _listedTotal = null;
+    }
+
+    //! What the route picker said this route was, in metres -- RideWithGPS's
+    //! own total for the *original* track, before the proxy simplified it.
+    //!
+    //! The picker showed 10.6 MI for a route the ride screen then called 10.5
+    //! (KEV-106), and there are three totals in play that could explain it:
+    //! this one, the proxy's simplified total, and the device's own sum. Two of
+    //! them are frames the rider never sees named. Logging all three at load
+    //! turns the argument into a number on the next ride.
+    public function noteListedTotal(metres as Float) as Void {
+        _listedTotal = metres;
+    }
+
+    public function onRouteTotal(metres as Float) as Void {
+        _proxyTotal = metres;
     }
 
     //! Whether the route currently on the map came from the cache.
@@ -111,6 +135,7 @@ class RouteLoader extends RouteListener {
         // and costs watchdog budget we do not have.
         _state.loadRouteWithElevation(coords, { :decimate => false });
         _state.loadCues((cues == null) ? [] : cues as Array);
+        logTotals();
 
         // A cached route keeps its pill for the whole ride. The device cannot
         // tell whether the line was edited in RideWithGPS after it was cached,
@@ -118,6 +143,27 @@ class RouteLoader extends RouteListener {
         // clear the pill and let it pass for a fresh download.
         _view.setStatus(_cached ? "CACHED ROUTE" : null, RideView.STATUS_READY);
         return true;
+    }
+
+    //! The three totals, side by side, once per route (KEV-106).
+    //!
+    //! `listed` is RideWithGPS's, on the original track, and is what the picker
+    //! row shows. `proxy` is the simplified polyline in the proxy's frame,
+    //! which is the frame every cue distance was remapped into. `device` is our
+    //! own sum over the same simplified points, and is what the ride screen
+    //! shows and what progress is measured against.
+    //!
+    //! listed > proxy is simplification and expected. proxy != device is the
+    //! one worth knowing about: it would mean the turn distances and the
+    //! rider's progress are being measured with different rulers.
+    private function logTotals() as Void {
+        if (_log == null) { return; }
+        var device = _state.routeTotalDistance();
+        (_log as RideLog).event(
+            "route totals m: listed=" + _listedTotal
+            + " proxy=" + _proxyTotal
+            + " device=" + device
+        );
     }
 
     public function onRouteError(message as String) as Void {

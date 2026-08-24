@@ -185,10 +185,34 @@ class RideApp extends Application.AppBase {
             // A fresh download replaces the cached route on screen and in
             // storage, so the pill stops saying CACHED.
             (_loader as RouteLoader).beginDownload();
+            // What the row the rider just tapped claimed the route was, so the
+            // load can log it beside the two totals it computes (KEV-106).
+            var listed = _listedDistance(id);
+            if (listed != null) {
+                (_loader as RouteLoader).noteListedTotal(listed as Float);
+            }
             (_client as RouteClient).load(id, _loader as RouteLoader);
         } catch (e) {
             (_view as RideView).setStatus("ROUTE LOAD FAILED", RideView.STATUS_FAILURE);
         }
+    }
+
+    //! RideWithGPS's own distance for `id`, as the route list reported it, or
+    //! null when the list has no usable number for it.
+    private function _listedDistance(id as Number) as Float or Null {
+        if (_routes == null) { return null; }
+        var routes = _routes as Array;
+        for (var i = 0; i < routes.size(); i += 1) {
+            var r = routes[i];
+            if (!(r instanceof Lang.Dictionary)) { continue; }
+            if (r["id"] != id) { continue; }
+            var d = r["distance"];
+            if (d instanceof Lang.Number || d instanceof Lang.Float) {
+                return (d as Numeric).toFloat();
+            }
+            return null;
+        }
+        return null;
     }
 
     //! An empty setting is treated as absent, so a blank field in Connect
