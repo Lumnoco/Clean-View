@@ -129,12 +129,14 @@ for itself anyway, which is the argument for doing it every time:
   guarded on `_travelled`. Fixed and confirmed on a screen.
 - **KEV-107, fixed.** `Menu2` clipped a long route name mid-word at the pixel
   edge with nothing to say it continued. Names now go through `TextFit`.
-- **KEV-106, open.** The picker says 10.6 MI for a route the ride screen calls
-  10.5. Three totals describe one route -- RideWithGPS's original track, the
-  proxy's simplified sum (**the frame every cue distance lives in**), and the
-  device's own sum -- and the device was reading straight past the proxy's.
-  All three are now logged at load. `proxy != device` would mean turn distances
-  and rider progress use different rulers; one fresh download says.
+- **KEV-106, measured and closed.** The picker says 10.6 MI for a route the
+  ride screen calls 10.5, because three totals describe one route: RideWithGPS's
+  original track, the proxy's simplified sum (**the frame every cue distance
+  lives in**), and the device's own sum. All three are now logged at load, and
+  a real download settled it: **proxy and device agree to 0.25 m over 48.8 km**,
+  so turn distances and rider progress are on the same ruler. The picker keeps
+  RideWithGPS's number deliberately -- it is the one the rider knows from their
+  own route library, and the 0.27% gap is simplification, not error.
 
 Also confirmed on that pass: the **AUTO PAUSE pill renders**, having been
 unreachable code until this build, and a whole route **replayed out of a real

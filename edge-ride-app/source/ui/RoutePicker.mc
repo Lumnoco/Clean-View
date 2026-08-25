@@ -83,6 +83,25 @@ module RoutePicker {
     //! Units exists to prevent. It also ignored the separate elevation
     //! preference. A picker row that disagrees with the ride screen about how
     //! long a route is undermines both.
+    //! The distance here is **RideWithGPS's**, measured on the original track,
+    //! and deliberately so (KEV-106).
+    //!
+    //! It does not match the ride screen, which sums the simplified points the
+    //! proxy actually delivers: measured on a 48.8 km route, 48,956 m listed
+    //! against 48,822 m built -- 134 m, 0.27%, and enough to print 30.4 MI here
+    //! and 30.3 there. That is simplification, not a bug, and it is not worth
+    //! fixing in either direction. The proxy would have to prepare every listed
+    //! route to report a simplified total, which is the eleven-fetch cost KEV-70
+    //! exists to avoid, and the device has no total of its own until after the
+    //! rider has already chosen. This is the number they know from their own
+    //! route library, which is the right one on the screen where a route is
+    //! being picked.
+    //!
+    //! What was worth checking, and now is: the proxy's simplified total and
+    //! the device's own sum of the same points agreed to **0.25 m over 48.8 km**,
+    //! so the cue distances and the rider's progress are on the same ruler.
+    //! `RouteLoader` logs all three every load in case that ever stops being
+    //! true.
     function subtitle(r as Dictionary) as String {
         var d = r["distance"];
         var up = r["elevationGain"];
