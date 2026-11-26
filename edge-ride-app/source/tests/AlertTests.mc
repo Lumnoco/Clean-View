@@ -428,3 +428,121 @@ function alerts_resetForgetsEveryTransition(logger as Test.Logger) as Boolean {
     Test.assertMessage(fired(a, Alerts.EVENT_CLIMB_AHEAD), "the new route's climbs warn again");
     return true;
 }
+
+// -- turns (KEV-96) -----------------------------------------------------------
+
+//! The alert this issue exists for: a junction that reaches a rider who is not
+//! looking down.
+(:test)
+function alerts_turnFiresOnceAtTheLead(logger as Test.Logger) as Boolean {
+    var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
+                          :climb => true, :climbWarnAt => 805,
+                          :turn => true, :turnLeadAt => 500});
+
+    // A cue 1200 m along the route, still 700 m away: too far to be news.
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(700.0, 1200.0);
+    Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE, "700 m out is not yet");
+
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(500.0, 1200.0);
+    Test.assertMessage(fired(a, Alerts.EVENT_TURN), "the lead distance fires it");
+
+    // Closing on the same junction is not new information.
+    for (var d = 480; d > 0; d -= 40) {
+        a.updateFrom(false, null, false, null, null, null, null, null);
+        a.updateTurnFrom(d.toFloat(), 1200.0);
+        Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE,
+            "still approaching the same junction at " + d + " m");
+    }
+    return true;
+}
+
+//! The next cue is a different junction and speaks for itself.
+(:test)
+function alerts_eachTurnGetsItsOwnTone(logger as Test.Logger) as Boolean {
+    var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
+                          :climb => true, :climbWarnAt => 805,
+                          :turn => true, :turnLeadAt => 500});
+
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(400.0, 1200.0);
+    Test.assertMessage(fired(a, Alerts.EVENT_TURN), "first junction");
+
+    // The cue sheet advances: same distance-to, different junction.
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(400.0, 2600.0);
+    Test.assertMessage(fired(a, Alerts.EVENT_TURN),
+        "a different junction at the same distance-to must fire -- this is why "
+        + "the dedupe is on where the cue is, not how far away it is");
+    return true;
+}
+
+//! Dithering across the threshold cannot re-fire it, which is the bug the
+//! climb warning already had to solve.
+(:test)
+function alerts_turnDoesNotDitherAtTheThreshold(logger as Test.Logger) as Boolean {
+    var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
+                          :climb => true, :climbWarnAt => 805,
+                          :turn => true, :turnLeadAt => 500});
+
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(500.0, 900.0);
+    Test.assertMessage(fired(a, Alerts.EVENT_TURN), "fires at the threshold");
+
+    for (var i = 0; i < 10; i += 1) {
+        a.updateFrom(false, null, false, null, null, null, null, null);
+        a.updateTurnFrom((i % 2 == 0) ? 501.0 : 499.0, 900.0);
+        Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE,
+            "GPS noise either side of the threshold is not a new junction");
+    }
+    return true;
+}
+
+//! No route, no cue, no tone. And a lost fix must not invent one.
+(:test)
+function alerts_noCueMeansNoTurnTone(logger as Test.Logger) as Boolean {
+    var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
+                          :climb => true, :climbWarnAt => 805,
+                          :turn => true, :turnLeadAt => 500});
+
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(null, null);
+    Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE, "no cue sheet, nothing to say");
+
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(null, 1200.0);
+    Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE,
+        "a cue we cannot place ourselves against is not an alert");
+    return true;
+}
+
+//! Switchable, like every other alert.
+(:test)
+function alerts_theTurnToneCanBeTurnedOff(logger as Test.Logger) as Boolean {
+    var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
+                          :climb => true, :climbWarnAt => 805,
+                          :turn => false, :turnLeadAt => 500});
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(100.0, 1200.0);
+    Test.assertEqualMessage(a.lastEvents(), Alerts.EVENT_NONE, "off is off");
+    return true;
+}
+
+//! A new route must not suppress the first junction on it.
+(:test)
+function alerts_resetForgetsTheWarnedTurn(logger as Test.Logger) as Boolean {
+    var a = silentAlerts({:gear => true, :radar => true, :offCourse => true,
+                          :climb => true, :climbWarnAt => 805,
+                          :turn => true, :turnLeadAt => 500});
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(400.0, 1200.0);
+    Test.assertMessage(fired(a, Alerts.EVENT_TURN), "warned about this junction");
+
+    a.reset();
+    a.updateFrom(false, null, false, null, null, null, null, null);
+    a.updateTurnFrom(400.0, 1200.0);
+    Test.assertMessage(fired(a, Alerts.EVENT_TURN),
+        "a route loaded mid-ride can have a cue at the same distance");
+    return true;
+}

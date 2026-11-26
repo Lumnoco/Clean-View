@@ -1,3 +1,4 @@
+import Toybox.AntPlus;
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Math;
@@ -102,6 +103,50 @@ module DemoRide {
             }
 
             return [_lat[_i] + (dLat * _t), _lon[_i] + (dLon * _t)];
+        }
+    }
+
+    //! A radar that actually reports, rather than a level painted on the band.
+    //!
+    //! The demo used to hand `RideView` a single threat *level*, which had two
+    //! consequences nobody noticed until the ribbon was finally photographed
+    //! (KEV-86): the per-target marks were never drawn, because there were no
+    //! targets to draw -- and the **no-sensor dashes could not appear at all**,
+    //! because a painted level meant the ribbon never saw a silent radar.
+    //! Between them that hid three of the ribbon's four states.
+    //!
+    //! So the demo drives `Core.Radar` through its real ingestion path instead,
+    //! and walks the states on a cycle: silent, clear, one car back, a group,
+    //! then one closing fast. Everything the ribbon can draw is now reachable
+    //! by running the app.
+    class RadarWalk {
+
+        //! Seconds per state. Long enough to read, short enough that a full
+        //! cycle fits in the time anyone spends looking at the demo.
+        const PHASE_S = 8;
+
+        //! Raw targets for this instant, or null to ingest nothing -- which is
+        //! how the sensor is made to go stale, since Radar.isAvailable is a
+        //! timeout on the last report.
+        public function step(nowMs as Number) as Array<Array> or Null {
+            var phase = ((nowMs / 1000) / PHASE_S) % 5;
+
+            if (phase == 0) { return null; }
+            if (phase == 1) { return [] as Array<Array>; }
+            if (phase == 2) {
+                return [[120.0, 8.0, AntPlus.THREAT_LEVEL_VEHICLE_APPROACHING, 0]];
+            }
+            if (phase == 3) {
+                return [
+                    [110.0, 6.0, AntPlus.THREAT_LEVEL_VEHICLE_APPROACHING, 0],
+                    [45.0, 9.0, AntPlus.THREAT_LEVEL_VEHICLE_APPROACHING, 0],
+                    [15.0, 4.0, AntPlus.THREAT_LEVEL_VEHICLE_APPROACHING, 0]
+                ];
+            }
+            return [
+                [30.0, 18.0, AntPlus.THREAT_LEVEL_VEHICLE_FAST_APPROACHING, 0],
+                [95.0, 7.0, AntPlus.THREAT_LEVEL_VEHICLE_APPROACHING, 0]
+            ];
         }
     }
 }

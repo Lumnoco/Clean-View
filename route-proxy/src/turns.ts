@@ -13,6 +13,8 @@ export const TURN = {
   STRAIGHT: 7,
   UTURN: 8,
   ARRIVE: 9,
+  /** A cue is here, but its manoeuvre did not map. Never rendered as an arrow. */
+  UNKNOWN: 10,
 } as const;
 
 /**
@@ -21,8 +23,16 @@ export const TURN = {
  * Deliberately tolerant: matched case-insensitively on substrings rather than
  * against an exact enumeration, because RideWithGPS's vocabulary is not
  * guaranteed stable and a cue arriving in an unexpected shape must not vanish.
- * An unknown *directional* cue degrades to STRAIGHT — a turn drawn with the
- * wrong arrow still tells you a turn is coming, which a dropped cue does not.
+ * An unrecognised navigational cue therefore degrades to UNKNOWN, which the
+ * device draws as a ringed question mark.
+ *
+ * It used to degrade to STRAIGHT, on the reasoning that a turn drawn with the
+ * wrong arrow still says a turn is coming. That is wrong, and the device's own
+ * TURN_UNKNOWN comment says why: a straight-on arrow is not a vaguer
+ * instruction, it is a confident instruction to ride past the junction you were
+ * supposed to turn at. "Something happens here and I cannot read it" is both
+ * honest and actionable — the rider looks up. UNKNOWN carries the distance and
+ * the street name exactly as any other cue does.
  *
  * Non-navigational course points (food, water, summits, POIs) return null and
  * are filtered out. They are useful data but they are not turns, and putting
@@ -67,7 +77,9 @@ export function mapTurn(raw: string | null | undefined): number | null {
   if (t.includes("straight") || t.includes("continue")) return TURN.STRAIGHT;
   if (t.includes("end") || t.includes("finish") || t.includes("arrive")) return TURN.ARRIVE;
 
-  return TURN.STRAIGHT;
+  // Not "straight" — see above. The junction is real, the manoeuvre is not
+  // readable, and saying so is the only honest answer.
+  return TURN.UNKNOWN;
 }
 
 /**

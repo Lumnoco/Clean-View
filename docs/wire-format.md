@@ -35,8 +35,56 @@ ceiling would suggest — still far cheaper than JSON numbers at 3-5x.
 | `GET /route/{id}/points/{n}` | base64 chunk of track points | ~5.4 kB |
 
 The device fetches `meta`, then each `points` chunk in order, assembles them,
-loads the result into `Core.Route`, and caches it so a start with no signal
-still works — which on gravel is the normal case, not the exception.
+and loads the result into `Core.Route`.
+
+Every request is retried twice before the download gives up, and the chunks
+already fetched survive a retry (KEV-69).
+
+## The cache
+
+A start with no signal has to work — on gravel that is the normal case, not the
+exception. So a completed download is written to `Application.Storage`, and the
+app replays it on the next start with no network, no phone and **no proxy
+configured at all** (KEV-68).
+
+For a long time this section claimed the cache existed when it did not, which is
+why it now says exactly what is stored:
+
+| Key | Value |
+|---|---|
+| `rc.m` | manifest: `{ id, name, chunks, cues }` |
+| `rc.c0` … `rc.cN` | the base64 chunk strings, exactly as they arrived |
+
+**Base64 chunks, not decoded coordinates.** A 102 km route is ~24,000 `Double`s
+once decoded; storing that array means materialising all of it in one callback
+on the way back out, which is the shape the watchdog kills — the same reason
+`RouteLoader.applyPending` exists. Replaying the chunks instead goes back
+through the same `decodeInto`, **one chunk per timer callback**, so a cached
+load has the watchdog profile the network path already has and that a real
+102 km route is known to survive. The cache is a recording of the wire, not a
+second representation of a route that could drift from it.
+
+**The manifest is written last**, after every chunk. A download interrupted
+half way therefore leaves chunks with no manifest, and a chunk with no manifest
+is never read: nobody sets off on the first third of a route.
+
+**One route, and starting a new download drops the old one first.** Connect IQ
+does not expose how much room is left, so an eviction policy across several
+routes would be guesswork whose failure arrives mid-download at a trailhead. The
+cost is real and deliberate: a download that dies at chunk 3 leaves no cache at
+all rather than yesterday's route. The alternative — new chunks under a manifest
+still describing the old route — is a route spliced from two downloads, which
+looks plausible on the map and is wrong everywhere.
+
+**Invalidation is the rider, not a timestamp.** A route edited in RideWithGPS
+after it was cached cannot be detected without asking the proxy, and if the
+proxy can be asked then this is not the case the cache exists for. So a fresh
+download always wins, and while a cached route is the one being ridden the
+status pill says `CACHED ROUTE` rather than clearing — "this may be yesterday's
+line" belongs on screen, not inferred.
+
+Storage refusing a write never fails a download: the ride works either way, only
+the next start is poorer.
 
 ## Point encoding
 
@@ -71,9 +119,16 @@ most, which stays inside the JSON ceiling once notes are dropped.
 `d` is metres along the route, `t` is a `Core.TURN_*` value, `n` is the street.
 
 Turn types are mapped **in the proxy**, not on the device, so adapting to a
-RideWithGPS change is a Worker deploy rather than a firmware sideload. Unknown
-types degrade to `TURN_STRAIGHT` rather than being dropped: a cue in the wrong
-shape is better than a missing turn.
+RideWithGPS change is a Worker deploy rather than a firmware sideload. An
+unreadable navigational cue degrades to `TURN_UNKNOWN` (10) rather than being
+dropped, and the device draws it as a ringed question mark: the junction is
+real, the manoeuvre is not, and the rider looks up.
+
+It used to degrade to `TURN_STRAIGHT`, which was worse than a missing turn
+rather than better -- a straight-on arrow is not a vaguer instruction, it is a
+confident instruction to ride past the junction you meant to turn at (KEV-84).
+Non-navigational course points -- food, water, summits -- are still dropped
+outright; they are not turns.
 
 This is the whole reason the proxy exists. The Garmin SDK exposes **no** turn
 maneuver type — only `nameOfNextPoint` as a string — so our turn banner can only

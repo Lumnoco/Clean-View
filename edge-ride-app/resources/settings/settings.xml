@@ -20,6 +20,13 @@
             <listEntry value="1">@Strings.spGravel</listEntry>
         </settingConfig>
     </setting>
+    <setting propertyKey="@Properties.bannerLeadAt" title="@Strings.sBannerLead">
+        <settingConfig type="list">
+            <listEntry value="200">@Strings.blShort</listEntry>
+            <listEntry value="500">@Strings.blDefault</listEntry>
+            <listEntry value="800">@Strings.blLong</listEntry>
+        </settingConfig>
+    </setting>
     <setting propertyKey="@Properties.autoPause" title="@Strings.sAutoPause">
         <settingConfig type="boolean"/>
     </setting>
@@ -30,6 +37,9 @@
         <settingConfig type="boolean"/>
     </setting>
     <setting propertyKey="@Properties.alertRadarThreat" title="@Strings.sAlertRadarThreat">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.alertTurn" title="@Strings.sAlertTurn">
         <settingConfig type="boolean"/>
     </setting>
     <setting propertyKey="@Properties.alertOffCourse" title="@Strings.sAlertOffCourse">

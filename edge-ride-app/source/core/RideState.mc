@@ -87,6 +87,16 @@ module Core {
         //! the climb profile has something to draw before a route exists.
         private var _demoClimb as Climb or Null = null;
 
+        // Rider sensors, cached from the same Activity.Info as everything else
+        // this tick. Before KEV-73 the view and Alerts each unpacked these
+        // themselves, so the tone and the number on screen could describe
+        // different instants -- and the UI was reading ride data that had not
+        // come through this contract, which is the one place the architecture
+        // was not true.
+        private var _hr as Number or Null = null;
+        private var _gearIndex as Number or Null = null;
+        private var _gearCount as Number or Null = null;
+
         public function initialize(demo as Boolean) {
             _demo = demo;
             _route = new Route(null);
@@ -174,9 +184,6 @@ module Core {
             clearClimbState();
         }
 
-        public function route() as Route {
-            return _route;
-        }
 
         //! Called once per second with fresh activity data. `info` may be null
         //! before the activity exists, so everything below is guarded.
@@ -202,6 +209,14 @@ module Core {
                 if (info has :currentSpeed && info.currentSpeed != null) {
                     speed = (info.currentSpeed as Numeric).toFloat();
                 }
+
+                _hr = (info has :currentHeartRate) ? info.currentHeartRate : null;
+                _gearIndex = (info has :rearDerailleurIndex) ? info.rearDerailleurIndex : null;
+                _gearCount = (info has :rearDerailleurMax) ? info.rearDerailleurMax : null;
+            } else {
+                _hr = null;
+                _gearIndex = null;
+                _gearCount = null;
             }
 
             updateFrom(lat, lon, speed);
@@ -417,6 +432,13 @@ module Core {
             return _demo ? 300.0 : null;
         }
 
+        //! Where the next cue is along the route, for anything that has to tell
+        //! one cue from another. See CueSheet.nextAt.
+        public function nextTurnAt() as Float or Null {
+            if (hasCues()) { return (_cueSheet as CueSheet).nextAt(); }
+            return _demo ? 300.0 : null;
+        }
+
         public function nextTurnType() as Number {
             if (hasCues()) { return (_cueSheet as CueSheet).nextType(); }
             return _demo ? TURN_RIGHT : TURN_NONE;
@@ -437,6 +459,31 @@ module Core {
         public function nextTurnName() as String or Null {
             if (hasCues()) { return (_cueSheet as CueSheet).nextName(); }
             return _demo ? "Rocky Ridge Rd" : null;
+        }
+
+        // -- rider sensors -----------------------------------------------------
+
+        //! Heart rate in bpm, or null when no strap is reporting.
+        //!
+        //! Null is not zero. A dash is the honest answer for a missing strap,
+        //! and 0 bpm would be a claim about a rider who is not wearing one.
+        public function heartRate() as Number or Null {
+            if (_hr != null) { return _hr; }
+            return _demo ? 148 : null;
+        }
+
+        //! 0-based cog index, or null when no drivetrain is reporting.
+        public function gearIndex() as Number or Null {
+            if (_gearIndex != null) { return _gearIndex; }
+            return _demo ? 5 : null;
+        }
+
+        //! How many cogs, or null when unknown. Needed to know which end of the
+        //! cassette an index is at, which is the only thing the alert cares
+        //! about.
+        public function gearCount() as Number or Null {
+            if (_gearCount != null) { return _gearCount; }
+            return _demo ? 12 : null;
         }
 
         // -- radar ------------------------------------------------------------

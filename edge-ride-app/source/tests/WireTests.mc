@@ -68,6 +68,9 @@ class WireCapture extends RouteListener {
 //! server's.
 function _wireClient(listener as WireCapture, chunks as Number) as RouteClient {
     var client = new RouteClient("http://127.0.0.1:9", "test-token");
+    // A fake store, so these tests do not write a route into the simulator's
+    // Application.Storage on their way past. See CacheTests.
+    client.setCache(new RouteCache(new FakeStore()));
     client.load(1, listener);
     client.onMeta(200, { "chunks" => chunks, "name" => "Fixture", "cues" => [] });
     return client;

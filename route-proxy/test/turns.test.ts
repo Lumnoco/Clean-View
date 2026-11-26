@@ -54,9 +54,16 @@ describe("mapTurn", () => {
     expect(mapTurn("Slight Left Fork")).toBe(TURN.SLIGHT_LEFT);
   });
 
-  it("degrades an unknown direction rather than dropping it", () => {
-    // A turn drawn with the wrong arrow still says a turn is coming.
-    expect(mapTurn("Roundabout exit 3")).toBe(TURN.STRAIGHT);
+  it("degrades an unreadable manoeuvre to UNKNOWN, never to STRAIGHT", () => {
+    // An unreadable manoeuvre is not a straight-on manoeuvre.
+    expect(mapTurn("Roundabout exit 3")).toBe(TURN.UNKNOWN);
+    // The point of the change: a confident go-straight arrow at an unreadable
+    // junction tells the rider to ride past the turn they meant to take.
+    expect(mapTurn("Roundabout exit 3")).not.toBe(TURN.STRAIGHT);
+    // An explicit straight-on is still straight on.
+    expect(mapTurn("Continue")).toBe(TURN.STRAIGHT);
+    // And a cue that is not navigational at all is still dropped, not UNKNOWN.
+    expect(mapTurn("Water on the right")).toBeNull();
   });
 
   it("returns null for nothing at all", () => {

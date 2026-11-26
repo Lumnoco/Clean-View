@@ -162,3 +162,38 @@ function cues_afterNextIsTheOneBeyond(logger as Test.Logger) as Boolean {
     Test.assert(s.afterDistance() == null);
     return true;
 }
+
+//! KEV-105: the three fields of the banner go absent together.
+//!
+//! A cue sheet is loaded the moment the route is, which is before the rider
+//! has been placed on it -- and until they are, "how far to the turn" has no
+//! answer. `nextDistance` and `nextType` said so; `nextName` answered anyway,
+//! and the band drew "NEXT TURN -- Wall Street": no arrow, no distance, and a
+//! confident street name. Naming the road while admitting you cannot place it
+//! is the failure, not the missing distance.
+(:test)
+function cues_nameIsSilentUntilTheRiderIsPlaced(logger as Test.Logger) as Boolean {
+    var s = _sheet();
+
+    // Loaded, never located: the sheet knows the turns, not the rider.
+    Test.assertMessage(s.isLoaded(), "the sheet has cues");
+    logger.debug("before locate: name = " + s.nextName()
+                 + ", distance = " + s.nextDistance()
+                 + ", type = " + s.nextType());
+    Test.assert(s.nextName() == null);
+    Test.assert(s.nextDistance() == null);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_NONE, "and no manoeuvre");
+
+    // A fix arrives and all three answer together.
+    s.locate(0.0);
+    Test.assertEqualMessage(s.nextName(), "First Street", "the name comes back");
+    Test.assertMessage(approx(s.nextDistance(), 100.0, 0.01), "with its distance");
+    Test.assertEqualMessage(s.nextType(), Core.TURN_RIGHT, "and its manoeuvre");
+
+    // And they go quiet together when it drops (KEV-66's shape, one layer down).
+    s.locate(null);
+    Test.assert(s.nextName() == null);
+    Test.assert(s.nextDistance() == null);
+    Test.assertEqualMessage(s.nextType(), Core.TURN_NONE, "no manoeuvre without a fix");
+    return true;
+}

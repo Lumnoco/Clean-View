@@ -19,7 +19,11 @@ class RideView extends WatchUi.MapTrackView {
     //! How far ahead the band goes loud. STATUS.md lists "is 500 m the right
     //! lead" as an open field-test question, so it is a named constant rather
     //! than a literal buried in a comparison.
-    private const BANNER_LEAD_M = 500.0;
+    //! How far out the direction band goes loud. A property rather than a
+    //! constant because "is 500 m the right lead" is an open field-test
+    //! question (KEV-47, KEV-96), and an answer that needs a rebuild and a
+    //! sideload to try is an answer nobody tries. Default unchanged.
+    private var _bannerLeadM as Float = 500.0;
 
     //! Full scale of the radar band, metres. A Varia reports to roughly this;
     //! anything further back pins to the left edge rather than falling off it.
@@ -29,16 +33,14 @@ class RideView extends WatchUi.MapTrackView {
     private var _recorder as RideRecorder;
     private var _climbWarnAt as Number = 805;
     private var _status as String or Null = null;
+    private var _statusKind as Number = 0;
     private var _polyVersion as Number = -1;
 
     //! Demo stand-ins. Set only when DemoRide.enabled(), and every read of them
     //! is additionally gated on _demo: a made-up number must not be able to
     //! reach the screen unmarked by any route through this class.
     private var _demo as Boolean = false;
-    private var _fakeRadar as Number = -1;
-    private var _fakeGear as Number = -1;
     private var _fakeSpeed as Float or Null = null;
-    private var _fakeHr as Number = -1;
 
     public function initialize(state as Core.RideState, recorder as RideRecorder) {
         MapTrackView.initialize();
@@ -61,36 +63,50 @@ class RideView extends WatchUi.MapTrackView {
         _demo = demo;
     }
 
-    public function setFakeRadar(level as Number) as Void {
-        _fakeRadar = level;
-    }
-
-    public function setFakeGear(index as Number) as Void {
-        _fakeGear = index;
-    }
 
     public function setFakeSpeed(mps as Float or Null) as Void {
         _fakeSpeed = mps;
+    }
+
+    public function setBannerLeadAt(metres as Number) as Void {
+        if (metres > 0) { _bannerLeadM = metres.toFloat(); }
     }
 
     public function setClimbWarnAt(metres as Number) as Void {
         _climbWarnAt = metres;
     }
 
-    public function setFakeHeartRate(bpm as Number) as Void {
-        _fakeHr = bpm;
+    //! What kind of thing the status pill is saying.
+    //!
+    //! Failure and progress used to be styled identically -- `NO ROUTE PROXY`
+    //! and `LOADING ROUTES` were the same blue -- so the one element that
+    //! distinguishes a broken first run from a normal one did not distinguish
+    //! itself. Since KEV-93 removed the automatic picker, this pill is the
+    //! *only* thing reporting route state, which makes that worse rather than
+    //! cosmetic (KEV-90).
+    enum StatusKind {
+        STATUS_PROGRESS = 0,   // transient and expected: downloading, building
+        STATUS_READY    = 1,   // settled and fine: routes available, cached
+        STATUS_FAILURE  = 2    // something did not work and will not fix itself
     }
 
     //! Transient message shown where the recording state normally sits: route
     //! downloads, proxy errors. Null clears it.
-    public function setStatus(text as String or Null) as Void {
+    public function setStatus(text as String or Null, kind as Number) as Void {
         _status = text;
+        _statusKind = kind;
         // Guarded: setStatus can be called before the view is on screen, and a
         // repaint request at that point is not valid.
         try {
             WatchUi.requestUpdate();
         } catch (e) {
         }
+    }
+
+    private function _statusColor() as Graphics.ColorType {
+        if (_statusKind == STATUS_FAILURE) { return Theme.DANGER; }
+        if (_statusKind == STATUS_READY) { return Theme.CLEAR; }
+        return Theme.ACCENT;
     }
 
     //! Rebuild the route line only when core reports a new window; rebuilding a
@@ -192,9 +208,13 @@ class RideView extends WatchUi.MapTrackView {
     private function _worstThreat() as Number {
         var worst = _state.radarWorst();
         if (worst != null) { return worst; }
-        // No radar reporting. Fall back to the demo value if one is armed,
-        // otherwise -1, which the ribbon paints grey rather than green.
-        return (_demo && _fakeRadar >= 0) ? _fakeRadar : -1;
+        // No radar reporting: -1, which the ribbon paints as broken dashes
+        // rather than green. The demo used to override this with a painted
+        // threat level, which meant this branch -- and the dashes -- could not
+        // be reached with the demo on, so the state went unrendered for months
+        // (KEV-86). The demo now feeds Core.Radar itself and goes genuinely
+        // silent for part of its cycle.
+        return -1;
     }
 
     //! The pill stack, top-left of the map: the things that are wrong, or not
@@ -216,7 +236,7 @@ class RideView extends WatchUi.MapTrackView {
         // it is what the rider is waiting on. They share a row because they are
         // never both worth the space.
         if (_status != null) {
-            _pill(dc, _status as String, Theme.ACCENT, 0);
+            _pill(dc, _status as String, _statusColor(), 0);
         } else if (!_recorder.isRecording()) {
             var text = "NOT RECORDING";
             var color = Theme.DANGER;
@@ -302,7 +322,7 @@ class RideView extends WatchUi.MapTrackView {
         }
 
         var dist = _state.nextTurnDistance();
-        var near = (dist != null) && ((dist as Float) <= BANNER_LEAD_M);
+        var near = (dist != null) && ((dist as Float) <= _bannerLeadM);
 
         var top = Theme.RADAR_H;
         var ink = near ? Theme.PAPER : Theme.INK;
@@ -483,19 +503,10 @@ class RideView extends WatchUi.MapTrackView {
     //! Bounded on every side, because this runs inside a 1 Hz draw and a
     //! runaway loop here would take the watchdog with it. `substring` is
     //! nullable in Monkey C, so its result is checked rather than cast.
+    //! Kept as a one-line forward to TextFit, which is where the loop lives so
+    //! a test can reach it (KEV-95).
     private function _fit(dc as Dc, text as String, avail as Number) as String {
-        if (avail <= 0) { return ""; }
-        if (dc.getTextWidthInPixels(text, Theme.F_REF) <= avail) { return text; }
-
-        var n = text.length();
-        while (n > 1) {
-            n -= 1;
-            var cut = text.substring(0, n);
-            if (cut == null) { return ""; }
-            var out = (cut as String) + "...";
-            if (dc.getTextWidthInPixels(out, Theme.F_REF) <= avail) { return out; }
-        }
-        return "";
+        return TextFit.clip(dc, text, avail, Theme.F_REF);
     }
 
     //! Metric strip, option A: a 2x2 grid of live metrics over one quiet rail.
@@ -731,15 +742,22 @@ class RideView extends WatchUi.MapTrackView {
         return HrZones.isUsable(z as Array<Number>) ? (z as Array<Number>) : null;
     }
 
+    //! From core, not from Activity.Info. The view does not read sensors
+    //! (KEV-73): everything on screen and every alert now describes the same
+    //! instant because both read the same cached value.
     private function _hrValue(info as Activity.Info or Null) as Number or Null {
-        if (info != null && (info has :currentHeartRate) && info.currentHeartRate != null) {
-            return info.currentHeartRate as Number;
-        }
-        return (_demo && _fakeHr >= 0) ? _fakeHr : null;
+        return _state.heartRate();
     }
 
     //! 1-based zone, or null when we cannot say. The walk itself lives in
     //! HrZones so it can be tested against a known array.
+    //! The zone for a given Activity.Info, for telemetry (KEV-100). The view
+    //! already owns the cached profile, and reading it twice from two places
+    //! is how the tone and the screen end up describing different instants.
+    public function hrZone(info as Activity.Info or Null) as Number or Null {
+        return _hrZoneOf(_hrValue(info));
+    }
+
     private function _hrZoneOf(hr as Number or Null) as Number or Null {
         return HrZones.zoneOf(_hrZones(), hr);
     }
@@ -814,11 +832,7 @@ class RideView extends WatchUi.MapTrackView {
     //! Gear as a plain position number, 1-based. On a 1x drivetrain the cog
     //! index is what you actually think in; tooth counts are noise.
     private function _gear(info as Activity.Info or Null) as String {
-        var index = null;
-        if (info != null && (info has :rearDerailleurIndex)) {
-            index = info.rearDerailleurIndex;
-        }
-        if (_demo && _fakeGear >= 0) { index = _fakeGear; }
+        var index = _state.gearIndex();
         if (index == null) { return "--"; }
         return (index + 1).toString();
     }

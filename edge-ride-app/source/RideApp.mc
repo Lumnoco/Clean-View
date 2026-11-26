@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.AntPlus;
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.System;
@@ -13,10 +14,12 @@ class RideApp extends Application.AppBase {
     private var _alerts as Alerts or Null;
     private var _view as RideView or Null;
     private var _tick as Timer.Timer or Null;
+    private var _radarWalk as DemoRide.RadarWalk or Null;
+    private var _log as RideLog or Null;
     private var _rider as DemoRide.Rider or Null;
     private var _client as RouteClient or Null;
     private var _loader as RouteLoader or Null;
-    private var _pendingRouteList as Boolean = false;
+    private var _ticker as RideTick or Null;
     private var _demo as Boolean = false;
 
     public function initialize() {
@@ -32,12 +35,21 @@ class RideApp extends Application.AppBase {
 
         _state = new Core.RideState(_demo);
         _recorder = new RideRecorder(_prop("autoPause", true), _subSport());
+        // Telemetry for the field test (KEV-100). Constructed unconditionally:
+        // it costs nothing until a session exists, and a ride that turns out to
+        // be worth analysing is not one you can go back and instrument.
+        _log = new RideLog();
+        (_recorder as RideRecorder).setLog(_log);
         _alerts = new Alerts({
             :gear        => _prop("alertGearLimit", true),
             // Two switches, because they are alerts about different things: one
             // is the sensor's connectivity, the other is a vehicle closing.
             :radar       => _prop("alertRadarState", true),
             :radarThreat => _prop("alertRadarThreat", true),
+            :turn        => _prop("alertTurn", true),
+            // The same distance the direction band goes loud at, so the tone
+            // and the screen never disagree about when a junction matters.
+            :turnLeadAt  => _propNum("bannerLeadAt", 500),
             :offCourse   => _prop("alertOffCourse", true),
             :climb       => _prop("alertClimb", true),
             // Deliberately the same distance the climb strip warns at, so the
@@ -48,9 +60,9 @@ class RideApp extends Application.AppBase {
         _view.setDemo(_demo);
 
         if (_demo) {
-            _view.setFakeRadar(Core.THREAT_APPROACHING);
-            _view.setFakeGear(5);
-            _view.setFakeHeartRate(148);
+            _radarWalk = new DemoRide.RadarWalk();
+            // Gear and heart rate stand-ins live in Core.RideState now
+            // (KEV-73), armed by the same demo flag it was constructed with.
         }
 
         // App settings win when present; otherwise fall back to the compiled-in
@@ -59,25 +71,48 @@ class RideApp extends Application.AppBase {
         _client = new RouteClient(_propStr("proxyUrl", Config.PROXY_URL),
                                   _propStr("proxyToken", Config.PROXY_TOKEN));
         _loader = new RouteLoader(_state, _view);
+        (_loader as RouteLoader).setLog(_log);
+
+        // The last downloaded route is replayed from storage on every start,
+        // whether or not a proxy is configured and whether or not a phone is in
+        // range. That is the whole point of KEV-68: the stated normal case for
+        // this app is a trailhead with no signal, and until now that was the
+        // one case it could not serve. Deferred to the first tick with the
+        // route list, for the same reason -- and skipped in demo, which walks
+        // its own built-in route.
+        _ticker = new RideTick({
+            :state     => _state,
+            :recorder  => _recorder,
+            :alerts    => _alerts,
+            :log       => _log,
+            :loader    => _loader,
+            :view      => _view,
+            :radarWalk => _radarWalk,
+            :client    => _client,
+            :onRoutes  => method(:onRoutes)
+        });
+        if (!_demo) { (_ticker as RideTick).requestCachedRoute(); }
 
         if ((_client as RouteClient).isConfigured()) {
             // Deferred to the first tick, not started here: a web request from
             // getInitialView runs before the view is on screen and the app is
             // fully started, which takes the app down with a Connect IQ error.
-            _pendingRouteList = true;
-            _view.setStatus("LOADING ROUTES");
+            (_ticker as RideTick).requestRouteList();
+            _view.setStatus("LOADING ROUTES", RideView.STATUS_PROGRESS);
         } else if (_demo) {
             // No proxy, but the demo is armed: walk the built-in route so the
             // map and the window paging can be exercised without riding.
             _state.loadRoute(DemoRide.coords(), null);
             _rider = new DemoRide.Rider(7.5);
             _view.setFakeSpeed(_rider.speed());
+            (_ticker as RideTick).setRider(_rider as DemoRide.Rider);
         } else {
             // No proxy and no demo. Say so plainly: the app is still useful as
             // a recorder, and inventing a route to look busy would be worse.
-            _view.setStatus("NO ROUTE PROXY");
+            _view.setStatus("NO ROUTE PROXY", RideView.STATUS_FAILURE);
         }
         _view.setClimbWarnAt(climbWarnAt);
+        _view.setBannerLeadAt(_propNum("bannerLeadAt", 500));
 
         _tick = new Timer.Timer();
         _tick.start(method(:onTick), 1000, true);
@@ -85,63 +120,32 @@ class RideApp extends Application.AppBase {
         return [_view, new RideDelegate(_recorder)];
     }
 
-    //! One hertz: feed core and the recorder.
+    //! One hertz.
     //!
     //! Deliberately does NOT call requestUpdate(). The SDK already drives
     //! onUpdate() at 1Hz for map views, and forcing a second repaint on top of
     //! that exhausts the tile pipeline -- the map renders for a few seconds and
     //! then paints its empty state over everything.
+    //!
+    //! The decisions live in RideTick, where a test can reach them. This method
+    //! is the shell: the timer and Activity.Info are the two things only the
+    //! SDK can provide, and everything else was moved out after a deleted line
+    //! here cost the field test its route (KEV-103, KEV-104). Keep it this
+    //! short, so the next missing line is obvious in a diff.
     public function onTick() as Void {
-        if (_state == null) { return; }
-
-
-        // Apply a downloaded route before anything else this tick, and do
-        // nothing else afterwards: the build is the heaviest work the app does.
-        if (_loader != null && (_loader as RouteLoader).hasPending()) {
-            (_loader as RouteLoader).applyPending();
-            // The route just changed underneath every alert. Without this the
-            // old route's off-course state would ring as you "return" to a
-            // route you were never off.
-            if (_alerts != null) { (_alerts as Alerts).reset(); }
-            return;
-        }
-
-        if (_pendingRouteList) {
-            _pendingRouteList = false;
-            try {
-                (_client as RouteClient).listRoutes(method(:onRoutes));
-            } catch (e) {
-                // Never let a route problem take the ride down: the rest of the
-                // app is useful without one.
-                (_view as RideView).setStatus("ROUTE LIST FAILED");
-            }
-        }
-
-        var info = Activity.getActivityInfo();
-        var speed = null;
-
-        if (_rider != null) {
-            var at = _rider.step();
-            _state.updateFrom(at[0], at[1], _rider.speed());
-            speed = _rider.speed();
-        } else {
-            _state.update(info);
-            if (info != null && (info has :currentSpeed)) { speed = info.currentSpeed; }
-        }
-
-        if (_recorder != null) { _recorder.onTick(speed); }
-        if (_alerts != null) { _alerts.update(_state, info); }
+        if (_ticker == null) { return; }
+        (_ticker as RideTick).tick(Activity.getActivityInfo());
     }
 
     //! Route list came back from the proxy.
     public function onRoutes(routes as Array or Null, error as String or Null) as Void {
         if (_view == null) { return; }
         if (error != null || routes == null) {
-            (_view as RideView).setStatus(((error == null) ? "no routes" : error).toUpper());
+            (_view as RideView).setStatus(((error == null) ? "no routes" : error).toUpper(), RideView.STATUS_FAILURE);
             return;
         }
         if ((routes as Array).size() == 0) {
-            (_view as RideView).setStatus("NO ROUTES");
+            (_view as RideView).setStatus("NO ROUTES", RideView.STATUS_FAILURE);
             return;
         }
         // Hold the list; do NOT show it. The list arriving is not something the
@@ -153,7 +157,12 @@ class RideApp extends Application.AppBase {
         // Riding with no route is a normal ride. The ride screen is home in
         // every case, and loading a route is a menu action.
         _routes = routes as Array;
-        (_view as RideView).setStatus("ROUTES READY");
+        // Do not overwrite the cached-route pill with ROUTES READY. A rider
+        // riding yesterday's cached line needs to keep seeing that it is
+        // cached; that the list has also arrived is the less useful fact, and
+        // "Load route" is in the menu either way.
+        var cached = (_loader != null) && (_loader as RouteLoader).isCached();
+        (_view as RideView).setStatus(cached ? "CACHED ROUTE" : "ROUTES READY", RideView.STATUS_READY);
     }
 
     public function hasRoutes() as Boolean {
@@ -173,10 +182,37 @@ class RideApp extends Application.AppBase {
     public function onRoutePicked(id as Number) as Void {
         if (_client == null || _loader == null) { return; }
         try {
+            // A fresh download replaces the cached route on screen and in
+            // storage, so the pill stops saying CACHED.
+            (_loader as RouteLoader).beginDownload();
+            // What the row the rider just tapped claimed the route was, so the
+            // load can log it beside the two totals it computes (KEV-106).
+            var listed = _listedDistance(id);
+            if (listed != null) {
+                (_loader as RouteLoader).noteListedTotal(listed as Float);
+            }
             (_client as RouteClient).load(id, _loader as RouteLoader);
         } catch (e) {
-            (_view as RideView).setStatus("ROUTE LOAD FAILED");
+            (_view as RideView).setStatus("ROUTE LOAD FAILED", RideView.STATUS_FAILURE);
         }
+    }
+
+    //! RideWithGPS's own distance for `id`, as the route list reported it, or
+    //! null when the list has no usable number for it.
+    private function _listedDistance(id as Number) as Float or Null {
+        if (_routes == null) { return null; }
+        var routes = _routes as Array;
+        for (var i = 0; i < routes.size(); i += 1) {
+            var r = routes[i];
+            if (!(r instanceof Lang.Dictionary)) { continue; }
+            if (r["id"] != id) { continue; }
+            var d = r["distance"];
+            if (d instanceof Lang.Number || d instanceof Lang.Float) {
+                return (d as Numeric).toFloat();
+            }
+            return null;
+        }
+        return null;
     }
 
     //! An empty setting is treated as absent, so a blank field in Connect

@@ -114,6 +114,37 @@ module Core {
         //! leg. Metres.
         private var _maxJumpM as Float = 250.0;
 
+        //! How often the full scan is allowed to run while the rider is beyond
+        //! `_rescanThreshold` (KEV-67).
+        //!
+        //! The threshold alone made the fallback fire *every tick* for as long
+        //! as the excursion lasted: the local result is beyond it, so the whole
+        //! route is scanned, and the whole-route result is beyond it too, so
+        //! nothing is cached and the next tick starts over. But the rider has
+        //! moved a few metres since the last tick and the previous match is
+        //! almost certainly still the right one. Rescanning to rediscover it is
+        //! the waste.
+        //!
+        //! So the rescan triggers on the local match getting *materially worse*
+        //! than the best it has been since the last full scan, with a periodic
+        //! scan as the safety net for the case that worsening cannot see: a
+        //! rider who has quietly ended up nearer a different part of the route.
+
+        //! Rescan when the local match is this many times worse than its best
+        //! since the last full scan.
+        private var _rescanWorseFactor as Float = 1.5;
+
+        //! ...and rescan unconditionally after this many off-course updates,
+        //! which at 1 Hz is ten seconds.
+        private var _rescanPeriod as Number = 10;
+
+        //! Best local distance seen since the last full scan; null while the
+        //! rider is within `_rescanThreshold`, so the first tick of an
+        //! excursion always gets a full scan.
+        private var _rescanRefDist as Float or Null = null;
+        private var _sinceRescan as Number = 0;
+        private var _fullScans as Number = 0;
+
         public function initialize(options as Dictionary or Null) {
             _climbs = new ClimbProfile(options);
             if (options != null) {
@@ -137,6 +168,13 @@ module Core {
                 }
                 if (options.hasKey(:maxJumpM)) {
                     _maxJumpM = (options[:maxJumpM] as Numeric).toFloat();
+                }
+                if (options.hasKey(:rescanWorseFactor)) {
+                    _rescanWorseFactor =
+                        (options[:rescanWorseFactor] as Numeric).toFloat();
+                }
+                if (options.hasKey(:rescanPeriod)) {
+                    _rescanPeriod = (options[:rescanPeriod] as Numeric).toNumber();
                 }
             }
         }
@@ -261,6 +299,8 @@ module Core {
             _nearIdx = -1;
             _nearT = 0.0d;
             _nearDist = null;
+            _rescanRefDist = null;
+            _sinceRescan = 0;
             _climbs.clear();
         }
 
@@ -277,6 +317,22 @@ module Core {
         //! Douglas-Peucker at the configured tolerance, then, only if the result
         //! still exceeds the point budget, again at a doubled tolerance until it
         //! fits. Memory is a hard constraint; fidelity is a preference.
+        //!
+        //! **No downloaded route reaches the Douglas-Peucker branch** (KEV-75).
+        //! `RouteLoader.applyPending` passes `:decimate => false`, because the
+        //! proxy has already simplified at 3 m -- and simplifying twice costs
+        //! watchdog budget to lose fidelity that was already paid for. On device
+        //! this ran 5270 ms once and caused a crash that looked like it came
+        //! from the climb profile, which is why the production path avoids it.
+        //!
+        //! It is kept, not deleted, for two reasons. The demo still exercises
+        //! it: `DemoRide.coords()` loads with no options, so `_decimate`
+        //! defaults true and the branch runs on every demo start. And it is the
+        //! fallback if the proxy ever serves raw points -- a route that arrives
+        //! unsimplified would otherwise blow the point budget with no recourse.
+        //!
+        //! The memory backstop below it is *not* dead: it runs whichever branch
+        //! is taken, and it is the thing that actually protects the device.
         private function decimateToBudget(
             rawLat as Array<Double>, rawLon as Array<Double>, n as Number
         ) as Array {
@@ -467,8 +523,16 @@ module Core {
                     lLat = _nearLat;
                     lLon = _nearLon;
                     if (_nearDist != null && (_nearDist as Float) > _rescanThreshold) {
-                        // Local search lost it -- fall back to the whole route.
-                        found = false;
+                        // Beyond the threshold the local search *might* have
+                        // lost the route -- but it usually has not, so only
+                        // fall back when the match has actually deteriorated
+                        // or the safety net is due.
+                        found = !needsRescan(_nearDist as Float);
+                    } else {
+                        // Within the threshold the local search is trusted,
+                        // and the next excursion starts with a full scan.
+                        _rescanRefDist = null;
+                        _sinceRescan = 0;
                     }
                 }
             }
@@ -486,6 +550,9 @@ module Core {
                     // No prior index: nothing constrains the match but geometry.
                     preferEarliestTiedMinimum(latP, lonP, 0, n - 2);
                 }
+                _fullScans += 1;
+                _sinceRescan = 0;
+                _rescanRefDist = _nearDist;
             }
 
             _hasFix = true;
@@ -547,6 +614,38 @@ module Core {
             _nearLat = _lat[i] + (_lat[i + 1] - _lat[i]) * t;
             _nearLon = _lon[i] + (_lon[i + 1] - _lon[i]) * t;
             _nearDist = geoDistance(latP, lonP, _nearLat, _nearLon);
+        }
+
+        //! Is the whole route worth scanning again this update? (KEV-67)
+        //!
+        //! Called only when the local match is beyond `_rescanThreshold`, and
+        //! it counts the ticks spent there, so it must be called exactly once
+        //! per off-course update.
+        private function needsRescan(dist as Float) as Boolean {
+            var ref = _rescanRefDist;
+            if (ref == null) {
+                // First tick beyond the threshold: nothing to compare against.
+                return true;
+            }
+
+            _sinceRescan += 1;
+            if (_sinceRescan >= _rescanPeriod) { return true; }
+
+            // Materially worse than the best this match has managed since the
+            // last full scan: it may genuinely have lost the route.
+            if (dist >= (ref as Float) * _rescanWorseFactor) { return true; }
+
+            // Better than it has been: that is the figure a later worsening
+            // has to be measured against.
+            if (dist < (ref as Float)) { _rescanRefDist = dist; }
+            return false;
+        }
+
+        //! How many whole-route scans `locate()` has run. Exists so a test can
+        //! assert on the *cadence* of the fallback rather than on its timing,
+        //! which is what KEV-67 is actually about.
+        public function fullScanCount() as Number {
+            return _fullScans;
         }
 
         //! Should the full-rescan result that currently sits in the near-fields
@@ -664,7 +763,15 @@ module Core {
         }
 
         //! Metres from the rider to the nearest point on the route.
+        //! Guarded on the fix, as its siblings are.
+        //!
+        //! Without it this hands back the last match's distance after
+        //! clearFix(), which is a claim about where the rider is relative to
+        //! the route made from a position we no longer have. Today RideState
+        //! nulls its own copy on the same branch, so nothing observes the
+        //! stale value -- this was a bug waiting for a second caller.
         public function distanceToRoute() as Float or Null {
+            if (!_hasFix) { return null; }
             return _nearDist;
         }
 

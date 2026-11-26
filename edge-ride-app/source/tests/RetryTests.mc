@@ -46,6 +46,12 @@ class RetryCapture extends RouteListener {
         lastRetryChunk = chunk;
         lastRetryAttempt = attempt;
     }
+
+    public var proxyTotal as Float or Null = null;
+
+    public function onRouteTotal(metres as Float) as Void {
+        proxyTotal = metres;
+    }
 }
 
 //! The network and the clock, made inspectable and made to stand still.
@@ -84,11 +90,18 @@ class FakeTransport extends RouteTransport {
         return (urls.size() == 0) ? "" : urls[urls.size() - 1];
     }
 
-    //! Stand in for the backoff elapsing.
-    public function fireRetry() as Void {
+    //! Run whatever was scheduled. This file's substitute for time passing.
+    public function fireTimer() as Void {
         var cb = _pending;
         _pending = null;
         if (cb != null) { cb.invoke(); }
+    }
+
+    //! Stand in for the backoff elapsing. Named for the retry because that is
+    //! what it means here; CacheTests uses fireTimer for the same mechanism
+    //! stepping a cached load.
+    public function fireRetry() as Void {
+        fireTimer();
     }
 }
 
@@ -97,6 +110,10 @@ function _retryClient(listener as RetryCapture, fake as FakeTransport,
                       chunks as Number) as RouteClient {
     var client = new RouteClient("http://proxy.test", "test-token");
     client.setTransport(fake);
+    // A fake store as well as a fake network: a successful download now writes
+    // itself to Application.Storage, and a test suite must not leave a route on
+    // the simulator's disk for the next run to trip over.
+    client.setCache(new RouteCache(new FakeStore()));
     client.load(1, listener);
     client.onMeta(200, { "chunks" => chunks, "name" => "Fixture", "cues" => [] });
     return client;
@@ -285,6 +302,7 @@ function retry_coversTheManifestToo(logger as Test.Logger) as Boolean {
     var fake = new FakeTransport();
     var client = new RouteClient("http://proxy.test", "test-token");
     client.setTransport(fake);
+    client.setCache(new RouteCache(new FakeStore()));
     client.load(1, cap);
 
     client.onMeta(_RETRY_DROPPED, null);
@@ -369,5 +387,60 @@ function retry_abandonsAScheduledRetryWhenItGivesUp(logger as Test.Logger) as Bo
     var urls = fake.urls.size();
     fake.fireRetry();                            // a stale timer, if one survived
     Test.assertEqualMessage(fake.urls.size(), urls, "nothing was re-sent afterwards");
+    return true;
+}
+
+
+// -- KEV-106: the manifest's own total is not thrown away ---------------------
+
+//! Three totals describe one route and the rider is shown two of them: the
+//! picker row carries RideWithGPS's, measured on the original track, and the
+//! ride screen carries the device's own sum over the simplified points. A route
+//! listed as 10.6 MI rode as 10.5.
+//!
+//! The manifest carries a third -- the proxy's sum over those same simplified
+//! points, and the frame every cue distance was remapped into -- and the device
+//! read straight past it. It is now handed to the listener so a load can log
+//! all three, which is what turns this into a number rather than an argument.
+(:test)
+function meta_totalDistanceReachesTheListener(logger as Test.Logger) as Boolean {
+    var listener = new RetryCapture();
+    var fake = new FakeTransport();
+    var client = new RouteClient("http://proxy.test", "test-token");
+    client.setTransport(fake);
+    client.setCache(new RouteCache(new FakeStore()));
+    client.load(1, listener);
+
+    client.onMeta(200, {
+        "chunks" => 1, "name" => "Fixture", "cues" => [],
+        "totalDistance" => 17024
+    });
+
+    logger.debug("proxy total reported as " + listener.proxyTotal);
+    Test.assertMessage(listener.proxyTotal != null,
+        "the manifest's total must reach the listener");
+    Test.assertMessage(approx(listener.proxyTotal, 17024.0, 0.5),
+        "and unchanged, got " + listener.proxyTotal);
+    return true;
+}
+
+//! An older proxy, or a manifest that simply does not carry the field, must
+//! load exactly as before. This is telemetry, and telemetry may not be the
+//! reason a rider has no route.
+(:test)
+function meta_aManifestWithoutATotalStillLoads(logger as Test.Logger) as Boolean {
+    var listener = new RetryCapture();
+    var fake = new FakeTransport();
+    var client = new RouteClient("http://proxy.test", "test-token");
+    client.setTransport(fake);
+    client.setCache(new RouteCache(new FakeStore()));
+    client.load(1, listener);
+
+    client.onMeta(200, { "chunks" => 1, "name" => "Fixture", "cues" => [] });
+
+    Test.assert(listener.proxyTotal == null);
+    Test.assert(listener.error == null);
+    Test.assertMessage(fake.urls.size() > 1,
+        "the download must have gone on to ask for chunk 0");
     return true;
 }

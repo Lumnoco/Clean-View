@@ -95,8 +95,23 @@ module Core {
             return (d < 0.0) ? 0.0 : d;
         }
 
+        //! Guarded on `_travelled` as well as `_idx`, exactly as nextDistance
+        //! is. Without that the pair disagree: a real manoeuvre with no
+        //! distance beside it, which is a confident arrow at a junction whose
+        //! whereabouts we have just admitted we do not know. KEV-66 was that
+        //! bug one layer up -- a banner frozen at a stale distance through a
+        //! junction -- and this is the same shape left in the source.
+        //! Where the current cue sits along the route, in metres from the
+        //! start. The cue's *identity*, as opposed to nextDistance()'s "how far
+        //! from here" -- which shrinks and then jumps, so nothing can dedupe on
+        //! it. The climb alert dedupes on startDistance for the same reason.
+        public function nextAt() as Float or Null {
+            if (_idx < 0) { return null; }
+            return _dist[_idx];
+        }
+
         public function nextType() as Number {
-            if (_idx < 0) { return TURN_NONE; }
+            if (_idx < 0 || _travelled == null) { return TURN_NONE; }
             return _type[_idx];
         }
 
@@ -116,12 +131,23 @@ module Core {
 
         public function afterType() as Number {
             var j = _idx + 1;
-            if (_idx < 0 || j >= _type.size()) { return TURN_NONE; }
+            if (_idx < 0 || j >= _type.size() || _travelled == null) { return TURN_NONE; }
             return _type[j];
         }
 
+        //! Guarded on `_travelled` as well as `_idx`, exactly as `nextDistance`
+        //! and `nextType` are (KEV-105).
+        //!
+        //! It was not, and the three disagreed on screen: with a route loaded
+        //! and no fix yet, the band drew "NEXT TURN -- Wall Street" -- no
+        //! arrow, no distance, and a confident street name. Naming the road you
+        //! are to turn onto while admitting you cannot say where it is is worse
+        //! than saying nothing, which is the same argument the comment above
+        //! `nextAt` makes about the arrow, and the same bug KEV-66 was one
+        //! layer up. The view should not have to re-derive that the three
+        //! fields belong together.
         public function nextName() as String or Null {
-            if (_idx < 0) { return null; }
+            if (_idx < 0 || _travelled == null) { return null; }
             var n = _name[_idx];
             return (n.length() > 0) ? n : null;
         }

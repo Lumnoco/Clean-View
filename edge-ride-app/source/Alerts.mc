@@ -62,7 +62,8 @@ class Alerts {
         EVENT_BACK_ON_COURSE   = 32,
         EVENT_CLIMB_AHEAD      = 64,
         EVENT_SUMMIT           = 128,
-        EVENT_THREAT_FAST      = 256
+        EVENT_THREAT_FAST      = 256,
+        EVENT_TURN             = 512
     }
 
     //! Custom tone patterns, for the alerts that must survive wind noise.
@@ -71,7 +72,8 @@ class Alerts {
         PATTERN_NONE       = 0,
         PATTERN_OFF_COURSE = 1,
         PATTERN_WORSE      = 2,
-        PATTERN_CLOSING    = 3
+        PATTERN_CLOSING    = 3,
+        PATTERN_TURN       = 4
     }
 
     private var _gearLimit as Boolean = false;
@@ -93,6 +95,9 @@ class Alerts {
     private var _gearEnabled as Boolean = true;
     private var _radarEnabled as Boolean = true;
     private var _radarThreatEnabled as Boolean = true;
+    private var _turnEnabled as Boolean = true;
+    private var _turnLeadAt as Number = 500;
+    private var _warnedTurn as Float or Null = null;
     private var _offCourseEnabled as Boolean = true;
     private var _climbEnabled as Boolean = true;
     private var _climbWarnAt as Number = 805;
@@ -109,6 +114,10 @@ class Alerts {
         if (options.hasKey(:gear))      { _gearEnabled = options[:gear] as Boolean; }
         if (options.hasKey(:radar))     { _radarEnabled = options[:radar] as Boolean; }
         if (options.hasKey(:radarThreat)) { _radarThreatEnabled = options[:radarThreat] as Boolean; }
+        if (options.hasKey(:turn)) { _turnEnabled = options[:turn] as Boolean; }
+        if (options.hasKey(:turnLeadAt)) {
+            _turnLeadAt = (options[:turnLeadAt] as Numeric).toNumber();
+        }
         if (options.hasKey(:offCourse)) { _offCourseEnabled = options[:offCourse] as Boolean; }
         if (options.hasKey(:climb))     { _climbEnabled = options[:climb] as Boolean; }
         if (options.hasKey(:silent))    { _silent = options[:silent] as Boolean; }
@@ -117,15 +126,14 @@ class Alerts {
         }
     }
 
+    //! `info` is no longer read here: gear comes from `state`, which unpacked
+    //! it from the same Activity.Info this tick (KEV-73). Two readers of the
+    //! same sensor is how a tone and a screen end up describing different
+    //! instants. Kept in the signature because callers hold it and a future
+    //! alert may need something core does not carry.
     public function update(state as Core.RideState, info as Activity.Info or Null) as Void {
-        var index = null;
-        var count = null;
-        if (info != null) {
-            // Optional Info fields must be probed with `has`: reading an absent
-            // one is a hard crash, not a null.
-            index = (info has :rearDerailleurIndex) ? info.rearDerailleurIndex : null;
-            count = (info has :rearDerailleurMax) ? info.rearDerailleurMax : null;
-        }
+        var index = state.gearIndex();
+        var count = state.gearCount();
 
         var next = state.nextClimb();
 
@@ -133,6 +141,21 @@ class Alerts {
                    state.inClimb(), state.distanceToNextClimb(),
                    (next == null) ? null : (next as Core.Climb).startDistance,
                    index, count, state.radarWorst());
+
+        updateTurnFrom(state.nextTurnDistance(), state.nextTurnAt());
+    }
+
+    //! The turn check, kept as its own seam rather than folded into
+    //! updateFrom's argument list.
+    //!
+    //! updateFrom already takes eight positional arguments and is called from
+    //! 77 places in the tests; widening it again would be a large, mechanical
+    //! diff across files that have nothing to do with turns, and every one of
+    //! those call sites would have to say "no turn" in a language that has no
+    //! default arguments. This does not reset `_events` -- it adds to the mask
+    //! updateFrom built, so the two must be called in that order.
+    public function updateTurnFrom(distance as Float or Null, at as Float or Null) as Void {
+        _checkTurn(distance, at);
     }
 
     //! Everything in update() below the Activity.Info and RideState unpacking.
@@ -174,6 +197,7 @@ class Alerts {
         _inClimb = false;
         _seenClimb = false;
         _warnedClimb = null;
+        _warnedTurn = null;
         _events = EVENT_NONE;
     }
 
@@ -350,6 +374,35 @@ class Alerts {
         _inClimb = inClimb;
     }
 
+    //! One tone per cue, at the same distance the direction band goes loud, so
+    //! the tone and the screen agree about when a junction becomes relevant.
+    //!
+    //! **One tone, not two.** A second at the junction itself is what a car
+    //! satnav does and is arguably right at a fast unsigned junction, but a
+    //! route with cues every few hundred metres would then be talking
+    //! constantly, and dark cockpit says silence means all is well. The tone
+    //! says "look at the screen"; the band carries the arrow, the distance and
+    //! the street. Worth revisiting with field evidence -- next_turn_m in the
+    //! FIT (KEV-100) is recorded for exactly that argument.
+    //!
+    //! Deduped on where the cue *is*, not how far away it is: the distance
+    //! shrinks and then jumps to the next cue, so it cannot identify anything.
+    //! Same reasoning as the climb warning, and the same 1 m tolerance, because
+    //! a rebuilt route can shift a cue by a metre.
+    private function _checkTurn(distance as Float or Null, at as Float or Null) as Void {
+        if (distance == null || at == null) { return; }
+        if (!_turnEnabled || _turnLeadAt <= 0) { return; }
+        if (distance > _turnLeadAt.toFloat()) { return; }
+
+        if (_warnedTurn != null) {
+            var d = (_warnedTurn as Float) - (at as Float);
+            if (d < 0.0) { d = -d; }
+            if (d < 1.0) { return; }
+        }
+        _warnedTurn = at;
+        _fire(EVENT_TURN, Attention.TONE_ALERT_LO, PATTERN_TURN);
+    }
+
     private function _alreadyWarned(start as Float) as Boolean {
         if (_warnedClimb == null) { return false; }
         // Compared with a tolerance rather than for equality: the same climb can
@@ -366,14 +419,27 @@ class Alerts {
     private function _fire(event as Number, tone as Attention.Tone, pattern as Number) as Void {
         _events |= event;
         _tone(tone, pattern);
-        if (pattern != PATTERN_NONE) { _backlight(); }
+        // Not for turns. The backlight is for the three alerts a rider must
+        // act on *now*; a route with a cue every kilometre would kick it ninety
+        // times, which is battery spent to tell you something the band is
+        // already showing.
+        if (pattern != PATTERN_NONE && pattern != PATTERN_TURN) { _backlight(); }
     }
 
     private function _tone(tone as Attention.Tone, pattern as Number) as Void {
         if (_silent) { return; }
         if (!(Attention has :playTone)) { return; }
-        if (!System.getDeviceSettings().tonesOn) { return; }
         try {
+            // Inside the try, and probed with `has`. This was the one line in
+            // the alert path that could take the app down: an unguarded read of
+            // an optional settings field, outside the guard that exists for
+            // exactly that -- in the path that runs at the moments that
+            // already matter. An absent field means play the tone: a device
+            // that will not say whether sound is on is not a device that has
+            // asked for silence.
+            var settings = System.getDeviceSettings();
+            if ((settings has :tonesOn) && !settings.tonesOn) { return; }
+
             if (pattern != PATTERN_NONE && (Attention has :ToneProfile)) {
                 Attention.playTone({:toneProfile => _profile(pattern)});
             } else {
@@ -400,6 +466,16 @@ class Alerts {
                     new Attention.ToneProfile(2700, 90),
                     new Attention.ToneProfile(0, 60),
                     new Attention.ToneProfile(3200, 140)] as Array<Attention.ToneProfile>;
+        }
+        if (pattern == PATTERN_TURN) {
+            // Two short, level notes. Deliberately the plainest thing in the
+            // vocabulary: a junction is information, not a warning, and it will
+            // happen ninety times on a route with a cue every kilometre. Level
+            // rather than rising or falling, so it cannot be mistaken for the
+            // falling off-course voice or the rising one that means a car.
+            return [new Attention.ToneProfile(2400, 90),
+                    new Attention.ToneProfile(0, 70),
+                    new Attention.ToneProfile(2400, 90)] as Array<Attention.ToneProfile>;
         }
         if (pattern == PATTERN_WORSE) {
             // The off-course voice, said three times: same fact, and worse.
