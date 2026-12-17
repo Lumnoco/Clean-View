@@ -57,7 +57,3 @@ independently.
 
 See [docs/core-api.md](docs/core-api.md) for the contract and
 [docs/design-principles.md](docs/design-principles.md) for the visual rules.
-
-## Tracking
-
-Work is tracked in Linear under the **Garmin Ride App** project.
