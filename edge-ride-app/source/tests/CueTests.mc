@@ -163,7 +163,7 @@ function cues_afterNextIsTheOneBeyond(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! KEV-105: the three fields of the banner go absent together.
+//! The three fields of the banner go absent together.
 //!
 //! A cue sheet is loaded the moment the route is, which is before the rider
 //! has been placed on it -- and until they are, "how far to the turn" has no
@@ -190,7 +190,7 @@ function cues_nameIsSilentUntilTheRiderIsPlaced(logger as Test.Logger) as Boolea
     Test.assertMessage(approx(s.nextDistance(), 100.0, 0.01), "with its distance");
     Test.assertEqualMessage(s.nextType(), Core.TURN_RIGHT, "and its manoeuvre");
 
-    // And they go quiet together when it drops (KEV-66's shape, one layer down).
+    // And they go quiet together when it drops (the same shape as the earlier arrow bug, one layer down).
     s.locate(null);
     Test.assert(s.nextName() == null);
     Test.assert(s.nextDistance() == null);

@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Tests for Core.OffCourse (KEV-35). The point of this class is that it does
+//! Tests for Core.OffCourse. The point of this class is that it does
 //! *not* react to every sample, so most of these tests are about what should
 //! not happen.
 
@@ -44,7 +44,7 @@ function offCourse_requiresConsecutiveSamples(logger as Test.Logger) as Boolean 
     return true;
 }
 
-//! Edge case named in KEV-35: hysteresis crossing the threshold repeatedly.
+//! Edge case: hysteresis crossing the threshold repeatedly.
 //! A position dithering around the entry threshold must not toggle the alert.
 (:test)
 function offCourse_doesNotFlapAroundTheThreshold(logger as Test.Logger) as Boolean {
@@ -200,13 +200,13 @@ function route_lostFixStopsTheTurnBanner(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-98: does being *far* off still report as off course? ----------------
+// -- does being *far* off still report as off course? ----------------
 //
 // Filed after the off-course band would not appear in the demo with the rider
 // displaced 334 m from its own route. These three tests separate the ways a
 // rider can end up far from the line, because they exercise different paths:
 // a first fix has no previous index to search around, a teleport crosses the
-// KEV-62 rescan guards in one sample, and walking off never triggers a rescan
+// rescan guards in one sample, and walking off never triggers a rescan
 // at all.
 
 //! The case the alert exists for. Hundreds of metres off, from the very first
@@ -234,7 +234,7 @@ function offCourse_firstFixFarFromTheRouteIsOffCourse(logger as Test.Logger) as 
 
 //! On the route, then a long way off in a single sample.
 //!
-//! This is the shape the KEV-62 guards exist to reject: `acceptRescan` refuses
+//! This is the shape the rescan guards exist to reject: `acceptRescan` refuses
 //! a full-scan result that moves `distanceTravelled()` by more than 250 m in
 //! one update. Rejecting the *match* must not turn into reporting the rider as
 //! on course -- the guard protects where you are along the route, and says

@@ -98,8 +98,8 @@ module Core {
         //! Guarded on `_travelled` as well as `_idx`, exactly as nextDistance
         //! is. Without that the pair disagree: a real manoeuvre with no
         //! distance beside it, which is a confident arrow at a junction whose
-        //! whereabouts we have just admitted we do not know. KEV-66 was that
-        //! bug one layer up -- a banner frozen at a stale distance through a
+        //! whereabouts we have just admitted we do not know. An earlier bug was this
+        //! one a layer up -- a banner frozen at a stale distance through a
         //! junction -- and this is the same shape left in the source.
         //! Where the current cue sits along the route, in metres from the
         //! start. The cue's *identity*, as opposed to nextDistance()'s "how far
@@ -136,14 +136,14 @@ module Core {
         }
 
         //! Guarded on `_travelled` as well as `_idx`, exactly as `nextDistance`
-        //! and `nextType` are (KEV-105).
+        //! and `nextType` are.
         //!
         //! It was not, and the three disagreed on screen: with a route loaded
         //! and no fix yet, the band drew "NEXT TURN -- Wall Street" -- no
         //! arrow, no distance, and a confident street name. Naming the road you
         //! are to turn onto while admitting you cannot say where it is is worse
         //! than saying nothing, which is the same argument the comment above
-        //! `nextAt` makes about the arrow, and the same bug KEV-66 was one
+        //! `nextAt` makes about the arrow, and the same bug as the earlier one, a
         //! layer up. The view should not have to re-derive that the three
         //! fields belong together.
         public function nextName() as String or Null {

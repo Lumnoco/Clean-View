@@ -1,11 +1,11 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Loading a route in the middle of a ride (KEV-47's plan).
+//! Loading a route in the middle of a ride.
 //!
 //! The field test rides an out-and-back with no route on the way out, then
-//! loads one at the turnaround for the way home. That is the geometry KEV-62
-//! is about, entered at the worst possible point: at the turnaround the two
+//! loads one at the turnaround for the way home. That is the geometry the
+//! out-and-back guards are about, entered at the worst possible point: at the turnaround the two
 //! legs are metres apart, and the first fix has no prior match to disambiguate
 //! them.
 //!

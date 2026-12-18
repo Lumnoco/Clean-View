@@ -27,7 +27,7 @@ import Toybox.System;
 //!   climb ahead               TONE_INTERVAL_ALERT
 //!   summit                    TONE_LAP
 //!
-//! **This device cannot vibrate.** KEV-49 asked for a vibration vocabulary
+//! **This device cannot vibrate.** An early plan asked for a vibration vocabulary
 //! because the alerts that matter most fire at 40 km/h, where the buzzer is
 //! under the wind. Measured on the edge540 profile: `Attention has :vibrate` is
 //! false, and it is false for every one of the twenty Edge devices in the SDK
@@ -127,7 +127,7 @@ class Alerts {
     }
 
     //! `info` is no longer read here: gear comes from `state`, which unpacked
-    //! it from the same Activity.Info this tick (KEV-73). Two readers of the
+    //! it from the same Activity.Info this tick. Two readers of the
     //! same sensor is how a tone and a screen end up describing different
     //! instants. Kept in the signature because callers hold it and a future
     //! alert may need something core does not carry.
@@ -383,7 +383,7 @@ class Alerts {
     //! constantly, and dark cockpit says silence means all is well. The tone
     //! says "look at the screen"; the band carries the arrow, the distance and
     //! the street. Worth revisiting with field evidence -- next_turn_m in the
-    //! FIT (KEV-100) is recorded for exactly that argument.
+    //! FIT is recorded for exactly that argument.
     //!
     //! Deduped on where the cue *is*, not how far away it is: the distance
     //! shrinks and then jumps to the next cue, so it cannot identify anything.

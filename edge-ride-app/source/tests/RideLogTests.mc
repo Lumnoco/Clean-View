@@ -3,7 +3,7 @@ import Toybox.ActivityRecording;
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Telemetry (KEV-100).
+//! Telemetry.
 //!
 //! RideLog is built to fail silently -- a device that will not take developer
 //! fields must still record a ride -- which means a silent failure and a
@@ -86,7 +86,7 @@ function ridelog_survivesHavingNoSession(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-100 follow-ups, from what the first field test's data lacked --------
+// -- follow-ups, from what the first field test's data lacked --------
 
 //! The session total counts alerts, not ticks.
 //!

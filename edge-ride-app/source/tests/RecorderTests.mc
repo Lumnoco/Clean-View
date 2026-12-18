@@ -115,7 +115,7 @@ function recorder_discardLeavesNothingBehind(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-97: a saved ride leaves nothing behind for the next one -------------
+// -- a saved ride leaves nothing behind for the next one -------------
 
 (:test)
 function recorder_saveClearsTheLapCount(logger as Test.Logger) as Boolean {
@@ -362,7 +362,7 @@ function recorder_tickBeforeStartDoesNothing(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-72: a null speed is no information, not a stop -----------------------
+// -- a null speed is no information, not a stop -----------------------
 
 (:test)
 function recorder_lostFixDoesNotPause(logger as Test.Logger) as Boolean {
@@ -434,7 +434,7 @@ function recorder_lostFixDoesNotResume(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-55: what the FIT says the ride was -----------------------------------
+// -- what the FIT says the ride was -----------------------------------
 
 //! The whole point of the issue: not everything is gravel.
 (:test)

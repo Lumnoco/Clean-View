@@ -14,7 +14,7 @@ import Toybox.Test;
 //! Route build is a once-per-ride cost and had all the attention. `locate()`
 //! is a once-per-second cost, which is worse: a build that overruns kills the
 //! app at the moment a rider is standing still with a phone in hand, while an
-//! update that overruns kills it somewhere on the road (KEV-67).
+//! update that overruns kills it somewhere on the road.
 
 //! A route of `n` points with rolling elevation, roughly the shape of a real
 //! 100 km ride: 1135 points is what the proxy returns for the metric century.
@@ -86,7 +86,7 @@ function perf_routeBuildWithDecimation(logger as Test.Logger) as Boolean {
 //! This compared 400 samples against 4000 for a long time without varying
 //! anything: `ClimbProfile.initialize` never read `:maxSamples`, so both runs
 //! built the same default grid and the difference between the two numbers was
-//! scheduler noise (KEV-76). The option is honoured now. Until someone runs
+//! scheduler noise. The option is honoured now. Until someone runs
 //! this and reads the two timings, the comment on `_maxSamples` in `Climbs.mc`
 //! says the conclusion is unproven, and it is.
 //!
@@ -111,7 +111,7 @@ function perf_climbGridSizeDominates(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! What tracking the rider costs once they leave the route (KEV-67).
+//! What tracking the rider costs once they leave the route.
 //!
 //! `locate()` searches a window of segments either side of the last match. Once
 //! the rider is further from the route than `_rescanThreshold`, that local
@@ -174,7 +174,7 @@ function perf_locateWhileOffCourse(logger as Test.Logger) as Boolean {
     Test.assertMessage(perCall < 50.0,
         "locate() off course took " + perCall + " ms/call — too slow to run every second");
 
-    // The tighter guard the cadence fix earns (KEV-67), expressed as a ratio
+    // The tighter guard the cadence fix earns, expressed as a ratio
     // rather than a number of milliseconds.
     //
     // An absolute 15 ms guard was tried first and was flaky within the hour:
@@ -194,7 +194,7 @@ function perf_locateWhileOffCourse(logger as Test.Logger) as Boolean {
     // The on-course case had no assertion at all, only a log line -- and it is
     // the one that runs 3599 seconds out of every 3600. Off course is the
     // expensive path but the rare one; a regression in the *local* search would
-    // have slipped past this test entirely (KEV-75).
+    // have slipped past this test entirely.
     Test.assertMessage(onPerCall <= perCall + 1.0,
         "on course must not cost more than off course: the local search exists "
         + "to avoid the full scan, so " + onPerCall + " vs " + perCall

@@ -88,7 +88,7 @@ module Core {
         private var _demoClimb as Climb or Null = null;
 
         // Rider sensors, cached from the same Activity.Info as everything else
-        // this tick. Before KEV-73 the view and Alerts each unpacked these
+        // this tick. Before this the view and Alerts each unpacked these
         // themselves, so the tone and the number on screen could describe
         // different instants -- and the UI was reading ride data that had not
         // come through this contract, which is the one place the architecture

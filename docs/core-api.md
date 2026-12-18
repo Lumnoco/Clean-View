@@ -4,7 +4,7 @@
 Both tracks depend on this file staying stable; changing a signature is a
 cross-track change and should be agreed first.
 
-Audited against `edge-ride-app/source/core/` on 2026-08-23 (KEV-74). Everything
+Audited against `edge-ride-app/source/core/` on 2026-08-23. Everything
 below was read out of the source, not remembered; what was *not* verified is
 called out at the end.
 
@@ -23,7 +23,7 @@ called out at the end.
   `update()`, cache, and return the cached value. Every getter below is a read
   of a field cached by `update()`, with two exceptions noted in the table.
 - **Null is a value, not a gap.** Read the nullability section before adding a
-  caller. Collapsing "no idea" into "checked, fine" is what KEV-65 and KEV-66
+  caller. Collapsing "no idea" into "checked, fine" is what two earlier bugs
   both were.
 
 ## Who is allowed to call this
@@ -43,7 +43,7 @@ here breaks it just as hard as it breaks a view.
 What is deliberately *not* behind `RideState` yet: gear position
 (`rearDerailleurIndex`/`rearDerailleurMax`, read straight off `Activity.Info` in
 `Alerts.update`) and heart-rate zones (`HrZones`, a module living at the bottom
-of `ui/RideView.mc`). Both are ride logic outside core, and both are what KEV-73
+of `ui/RideView.mc`). Both are ride logic outside core, and both are what an earlier refactor
 is about. `Alerts.updateFrom` and `RideRecorder` are separate surfaces with their
 own signatures — they are not documented here, because they are not this
 interface.
@@ -271,7 +271,7 @@ than the last known targets.
 
 Never collapse null and `THREAT_NONE` in the UI. `RideView._worstThreat()` maps
 null to `-1` and paints it grey; `Alerts._checkRadar` takes `Number or Null`
-directly (KEV-49 changed it from a Boolean for exactly this reason) and will not
+directly (it was changed from a Boolean for exactly this reason) and will not
 fire a "clear" transition off an absent sensor.
 
 ## Nullability, in one place

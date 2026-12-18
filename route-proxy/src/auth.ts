@@ -26,7 +26,7 @@ export const RWGPS_KEY_HEADER = "x-rwgps-api-key";
  * the shape a per-user token needs later.
  *
  * How the device would *obtain* a user's token is a separate and currently
- * blocked question (KEV-58/KEV-59): it needs an OAuth flow, a registered OAuth
+ * blocked question: it needs an OAuth flow, a registered OAuth
  * client that does not exist, and an answer from RideWithGPS about whether a
  * distributed app is permitted at all. Nothing here presumes an answer.
  */

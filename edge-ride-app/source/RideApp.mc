@@ -35,7 +35,7 @@ class RideApp extends Application.AppBase {
 
         _state = new Core.RideState(_demo);
         _recorder = new RideRecorder(_prop("autoPause", true), _subSport());
-        // Telemetry for the field test (KEV-100). Constructed unconditionally:
+        // Telemetry for the field test. Constructed unconditionally:
         // it costs nothing until a session exists, and a ride that turns out to
         // be worth analysing is not one you can go back and instrument.
         _log = new RideLog();
@@ -61,8 +61,7 @@ class RideApp extends Application.AppBase {
 
         if (_demo) {
             _radarWalk = new DemoRide.RadarWalk();
-            // Gear and heart rate stand-ins live in Core.RideState now
-            // (KEV-73), armed by the same demo flag it was constructed with.
+            // Gear and heart rate stand-ins live in Core.RideState now, armed by the same demo flag it was constructed with.
         }
 
         // App settings win when present; otherwise fall back to the compiled-in
@@ -75,7 +74,7 @@ class RideApp extends Application.AppBase {
 
         // The last downloaded route is replayed from storage on every start,
         // whether or not a proxy is configured and whether or not a phone is in
-        // range. That is the whole point of KEV-68: the stated normal case for
+        // range. That is the whole point of the route cache: the stated normal case for
         // this app is a trailhead with no signal, and until now that was the
         // one case it could not serve. Deferred to the first tick with the
         // route list, for the same reason -- and skipped in demo, which walks
@@ -130,7 +129,7 @@ class RideApp extends Application.AppBase {
     //! The decisions live in RideTick, where a test can reach them. This method
     //! is the shell: the timer and Activity.Info are the two things only the
     //! SDK can provide, and everything else was moved out after a deleted line
-    //! here cost the field test its route (KEV-103, KEV-104). Keep it this
+    //! here cost the field test its route. Keep it this
     //! short, so the next missing line is obvious in a diff.
     public function onTick() as Void {
         if (_ticker == null) { return; }
@@ -186,7 +185,7 @@ class RideApp extends Application.AppBase {
             // storage, so the pill stops saying CACHED.
             (_loader as RouteLoader).beginDownload();
             // What the row the rider just tapped claimed the route was, so the
-            // load can log it beside the two totals it computes (KEV-106).
+            // load can log it beside the two totals it computes.
             var listed = _listedDistance(id);
             if (listed != null) {
                 (_loader as RouteLoader).noteListedTotal(listed as Float);
@@ -282,8 +281,8 @@ class RideApp extends Application.AppBase {
 //!
 //!   bottom-left  lap    KEY_LAP, no behavior mapping   -> add lap
 //!   bottom-right start  KEY_START, no behavior mapping -> start/stop
-//!   left upper   up     previousPage                   -> unassigned, see KEV-56
-//!   left lower   down   nextPage                       -> unassigned, see KEV-56
+//!   left upper   up     previousPage                   -> unassigned
+//!   left lower   down   nextPage                       -> unassigned
 //!   right upper  enter  onSelect, onMenu on hold       -> start/stop, ride menu
 //!   right lower  esc    onBack                         -> guarded exit
 //!

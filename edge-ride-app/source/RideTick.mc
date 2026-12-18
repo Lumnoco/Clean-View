@@ -4,7 +4,7 @@ import Toybox.System;
 
 //! Everything the app decides once a second.
 //!
-//! Split out of `RideApp.onTick` so it can be driven by a test (KEV-104). The
+//! Split out of `RideApp.onTick` so it can be driven by a test. The
 //! reason is not tidiness: on 2026-08-24 a single deleted line here -- the only
 //! call to `RouteLoader.applyPending()` -- meant every route download ended at
 //! BUILDING ROUTE and stayed there, and the field test could not load a route
@@ -149,7 +149,7 @@ class RideTick {
 
         var speed = null;
 
-        // Timed because KEV-67 left the structural cost of the nearest-segment
+        // Timed because the earlier scan-cadence work left the structural cost of the nearest-segment
         // scan open, and a real route at 1 Hz is the only place it shows.
         var t0 = System.getTimer();
         if (_rider != null) {

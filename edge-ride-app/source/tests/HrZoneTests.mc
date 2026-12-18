@@ -2,7 +2,7 @@ import Toybox.Lang;
 import Toybox.Test;
 import Toybox.UserProfile;
 
-//! Heart rate zones (KEV-99).
+//! Heart rate zones.
 //!
 //! The strip read `HEART · Z1` at 148 bpm, which is threshold for most riders.
 //! Two candidate causes -- an absent profile answering Z1 instead of "unknown",

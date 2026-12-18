@@ -38,14 +38,14 @@ The device fetches `meta`, then each `points` chunk in order, assembles them,
 and loads the result into `Core.Route`.
 
 Every request is retried twice before the download gives up, and the chunks
-already fetched survive a retry (KEV-69).
+already fetched survive a retry.
 
 ## The cache
 
 A start with no signal has to work — on gravel that is the normal case, not the
 exception. So a completed download is written to `Application.Storage`, and the
 app replays it on the next start with no network, no phone and **no proxy
-configured at all** (KEV-68).
+configured at all**.
 
 For a long time this section claimed the cache existed when it did not, which is
 why it now says exactly what is stored:
@@ -126,7 +126,7 @@ real, the manoeuvre is not, and the rider looks up.
 
 It used to degrade to `TURN_STRAIGHT`, which was worse than a missing turn
 rather than better -- a straight-on arrow is not a vaguer instruction, it is a
-confident instruction to ride past the junction you meant to turn at (KEV-84).
+confident instruction to ride past the junction you meant to turn at.
 Non-navigational course points -- food, water, summits -- are still dropped
 outright; they are not turns.
 

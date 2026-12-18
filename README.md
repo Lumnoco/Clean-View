@@ -57,3 +57,11 @@ independently.
 
 See [docs/core-api.md](docs/core-api.md) for the contract and
 [docs/design-principles.md](docs/design-principles.md) for the visual rules.
+
+## Status and license
+
+Personal project, verified mostly in the simulator: see [STATUS.md](STATUS.md)
+for what has and hasn't been proven on a real ride. Garmin and RideWithGPS
+are trademarks of their owners; this project is not affiliated with either.
+
+Licensed under the [MIT License](LICENSE).

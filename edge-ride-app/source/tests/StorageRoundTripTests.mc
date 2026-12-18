@@ -2,7 +2,7 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Test;
 
-//! The one thing CacheTests cannot prove (KEV-68).
+//! The one thing CacheTests cannot prove.
 //!
 //! Every cache test runs against a fake store, which is what makes the write
 //! ordering assertable at all -- and is exactly why nothing had ever put a byte
@@ -59,7 +59,7 @@ function storage_realStoreRoundTripsAManifest(logger as Test.Logger) as Boolean 
 
 //! Whether a whole route fits, measured rather than assumed.
 //!
-//! The flagged risk on KEV-68 is that a 102 km route is ~30 chunks of 5336
+//! The flagged risk with the cache is that a 102 km route is ~30 chunks of 5336
 //! characters -- about 160 kB of strings -- against an Edge 540 storage budget
 //! nobody has measured. This writes that many and reads them back.
 //!

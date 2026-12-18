@@ -2,7 +2,7 @@ import Toybox.Activity;
 import Toybox.Lang;
 import Toybox.Test;
 
-//! The 1 Hz tick (KEV-104).
+//! The 1 Hz tick.
 //!
 //! None of this could be tested before. `RideApp.onTick` was an AppBase method
 //! driven by a Timer, and on 2026-08-24 a deleted line in it -- the only call
@@ -63,7 +63,7 @@ function tick_buildingARouteDoesNothingElse(logger as Test.Logger) as Boolean {
 }
 
 //! A new route resets the alerts, or the old route's off-course state rings as
-//! a "return" to a route you were never off (KEV-65's cousin).
+//! a "return" to a route you were never off (a cousin of the earlier arrow bug).
 (:test)
 function tick_buildingARouteResetsTheAlerts(logger as Test.Logger) as Boolean {
     var state = new Core.RideState(false);
@@ -105,7 +105,7 @@ function tick_anOrdinaryTickDrivesCoreRecorderAndAlerts(logger as Test.Logger) a
     return true;
 }
 
-//! KEV-102: telemetry must not be sampled once the ride has ended.
+//! Telemetry must not be sampled once the ride has ended.
 (:test)
 function tick_doesNotSampleTelemetryWithoutARide(logger as Test.Logger) as Boolean {
     var state = new Core.RideState(false);
@@ -150,7 +150,7 @@ function tick_deferredWorkRunsOnceEach(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! The demo feeds Core.Radar through its real ingestion path (KEV-86).
+//! The demo feeds Core.Radar through its real ingestion path.
 (:test)
 function tick_theDemoRadarReachesCore(logger as Test.Logger) as Boolean {
     var state = new Core.RideState(true);

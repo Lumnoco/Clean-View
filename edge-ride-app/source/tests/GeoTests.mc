@@ -45,7 +45,7 @@ function geo_bearingIsNormalisedAndSafe(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! Edge case named in KEV-35: a point exactly on the line.
+//! Edge case: a point exactly on the line.
 (:test)
 function geo_pointExactlyOnSegmentIsZero(logger as Test.Logger) as Boolean {
     var latA = FIX_LAT0;
@@ -61,7 +61,7 @@ function geo_pointExactlyOnSegmentIsZero(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! Edge case named in KEV-35: a point beyond a segment endpoint. It must
+//! Edge case: a point beyond a segment endpoint. It must
 //! measure to the endpoint, not to the infinite line -- otherwise standing a
 //! kilometre past the end of a road would read as on-course.
 (:test)

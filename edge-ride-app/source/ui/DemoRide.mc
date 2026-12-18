@@ -109,8 +109,7 @@ module DemoRide {
     //! A radar that actually reports, rather than a level painted on the band.
     //!
     //! The demo used to hand `RideView` a single threat *level*, which had two
-    //! consequences nobody noticed until the ribbon was finally photographed
-    //! (KEV-86): the per-target marks were never drawn, because there were no
+    //! consequences nobody noticed until the ribbon was finally photographed: the per-target marks were never drawn, because there were no
     //! targets to draw -- and the **no-sensor dashes could not appear at all**,
     //! because a painted level meant the ribbon never saw a silent radar.
     //! Between them that hid three of the ribbon's four states.

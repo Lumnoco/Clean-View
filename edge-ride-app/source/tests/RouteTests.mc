@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Tests for Core.Route -- decimation, distance, and window paging (KEV-34).
+//! Tests for Core.Route -- decimation, distance, and window paging.
 
 // -- empty and degenerate routes -----------------------------------------------
 
@@ -186,7 +186,7 @@ function route_windowPagesForwardAtTheBoundary(logger as Test.Logger) as Boolean
     return true;
 }
 
-//! Edge case named in KEV-34: paging at the route's own boundaries. The window
+//! Edge case: paging at the route's own boundaries. The window
 //! must clamp rather than run off either end.
 (:test)
 function route_windowClampsAtRouteEnd(logger as Test.Logger) as Boolean {
@@ -370,7 +370,7 @@ function route_rescanStillAcceptsADramaticallyCloserMatch(logger as Test.Logger)
     return true;
 }
 
-// -- KEV-67: how often the fallback full scan is allowed to run --------------
+// -- how often the fallback full scan is allowed to run --------------
 //
 // The threshold on its own made the full scan fire every tick for as long as
 // the rider stayed off the route, because its own result was also beyond the

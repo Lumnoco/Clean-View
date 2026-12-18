@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Tests for climb detection and the route-total getter (KEV-36, KEV-48).
+//! Tests for climb detection and the route-total getter.
 //!
 //! The fixtures in RouteFixtures.mc all carry synthetic altitude noise, because
 //! a clean profile hides the failure that actually matters: rolling ground
@@ -355,7 +355,7 @@ function climb_realProfileBeatsDemoValues(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-48: route total -------------------------------------------------------
+// -- route total -------------------------------------------------------
 
 (:test)
 function route_totalDistanceIsKnownBeforeTheRideStarts(logger as Test.Logger) as Boolean {
