@@ -5,7 +5,7 @@ import Toybox.Lang;
 import Toybox.Position;
 import Toybox.System;
 
-//! Ride telemetry for the field test (KEV-100).
+//! Ride telemetry for the field test.
 //!
 //! Everything in this project is verified in a simulator and nothing on a
 //! moving bike. This is what makes the first ride produce evidence rather than
@@ -105,7 +105,7 @@ class RideLog {
 
             // Distance to the next cue, so a banner that felt late can be
             // checked against where the rider actually was. Feeds the open
-            // question on KEV-96 about whether 500 m is the right lead.
+            // question about whether 500 m is the right lead.
             // 65535 means no cue pending -- a real distance can never reach it,
             // and 0 would be a lie about a junction underneath you.
             _nextTurn = session.createField("next_turn_m", F_NEXT_TURN,
@@ -139,7 +139,7 @@ class RideLog {
     //!
     //! `coreMs` is the whole core update, not `locate()` alone -- it includes
     //! the cue sheet walk and the climb lookup. Named for what it measures
-    //! rather than for the question it was added to answer (KEV-67), because a
+    //! rather than for the question it was added to answer, because a
     //! number that is read as narrower than it is will mislead someone later.
     public function record(state as Core.RideState, info as Activity.Info or Null,
                            coreMs as Number, hrZone as Number or Null) as Void {
@@ -187,7 +187,7 @@ class RideLog {
     //!
     //! Reproduced as `savecrash_secondRideAfterASave` before it was fixed.
     //! Both ways of ending a ride must come through here, which is the same
-    //! argument KEV-97 made for `_end()` -- and this is exactly the asymmetry
+    //! argument made for `_end()` -- and this is exactly the asymmetry
     //! that issue removed, reintroduced by telemetry a few hours later:
     //! `save()` called `finish()` and `discard()` called nothing.
     public function detach() as Void {

@@ -21,7 +21,7 @@ class RideView extends WatchUi.MapTrackView {
     //! than a literal buried in a comparison.
     //! How far out the direction band goes loud. A property rather than a
     //! constant because "is 500 m the right lead" is an open field-test
-    //! question (KEV-47, KEV-96), and an answer that needs a rebuild and a
+    //! question, and an answer that needs a rebuild and a
     //! sideload to try is an answer nobody tries. Default unchanged.
     private var _bannerLeadM as Float = 500.0;
 
@@ -81,9 +81,9 @@ class RideView extends WatchUi.MapTrackView {
     //! Failure and progress used to be styled identically -- `NO ROUTE PROXY`
     //! and `LOADING ROUTES` were the same blue -- so the one element that
     //! distinguishes a broken first run from a normal one did not distinguish
-    //! itself. Since KEV-93 removed the automatic picker, this pill is the
+    //! itself. Since the automatic picker was removed the automatic picker, this pill is the
     //! *only* thing reporting route state, which makes that worse rather than
-    //! cosmetic (KEV-90).
+    //! cosmetic.
     enum StatusKind {
         STATUS_PROGRESS = 0,   // transient and expected: downloading, building
         STATUS_READY    = 1,   // settled and fine: routes available, cached
@@ -211,8 +211,7 @@ class RideView extends WatchUi.MapTrackView {
         // No radar reporting: -1, which the ribbon paints as broken dashes
         // rather than green. The demo used to override this with a painted
         // threat level, which meant this branch -- and the dashes -- could not
-        // be reached with the demo on, so the state went unrendered for months
-        // (KEV-86). The demo now feeds Core.Radar itself and goes genuinely
+        // be reached with the demo on, so the state went unrendered for months. The demo now feeds Core.Radar itself and goes genuinely
         // silent for part of its cycle.
         return -1;
     }
@@ -397,7 +396,7 @@ class RideView extends WatchUi.MapTrackView {
     //!
     //! This was a corner pill drawn wholly in F_LABEL -- the smallest type in
     //! the codebase, over a busy map, for the alert `Alerts.mc` calls the most
-    //! important in the app. KEV-49 then measured that this hardware has no
+    //! important in the app. Measurement then showed that this hardware has no
     //! vibration motor, so sound and the screen are the only two channels and
     //! the audible one is unproven under wind. There is no rerouting on this
     //! platform either: noticing is the entire mechanism that stops you riding
@@ -446,7 +445,7 @@ class RideView extends WatchUi.MapTrackView {
             used += dc.getTextWidthInPixels(unit, Theme.F_REF) + 8;
         }
 
-        // Nothing at all rather than a confident wrong direction. KEV-65 clears
+        // Nothing at all rather than a confident wrong direction. An earlier fix clears
         // the off-course state when the fix drops; this is the same instinct one
         // layer out.
         var b = _state.bearingToRoute();
@@ -504,7 +503,7 @@ class RideView extends WatchUi.MapTrackView {
     //! runaway loop here would take the watchdog with it. `substring` is
     //! nullable in Monkey C, so its result is checked rather than cast.
     //! Kept as a one-line forward to TextFit, which is where the loop lives so
-    //! a test can reach it (KEV-95).
+    //! a test can reach it.
     private function _fit(dc as Dc, text as String, avail as Number) as String {
         return TextFit.clip(dc, text, avail, Theme.F_REF);
     }
@@ -581,7 +580,7 @@ class RideView extends WatchUi.MapTrackView {
         // then runs off the panel, and shrinking it to fit makes the bar change
         // length as the heart rate crosses 100. A bar anchored to the margin
         // cannot do either: it is always in the same place at the same size,
-        // which is what KEV-88 asks of anything a rider finds by muscle memory.
+        // which is what is asked of anything a rider finds by muscle memory.
         // The number grows leftward from its own anchor, and at three digits
         // there is still a gap.
         var hr = _hrValue(info);
@@ -690,7 +689,7 @@ class RideView extends WatchUi.MapTrackView {
     //
     // Read once and cached: the profile does not change mid-ride, and this
     // runs inside a 1 Hz draw. Classification arguably belongs in core (see
-    // KEV-73, which moves gear and heart behind RideState); it sits here for
+    // the core-contract refactor, which moves gear and heart behind RideState); it sits here for
     // now because the view already reads heart rate directly, so this is the
     // same existing boundary leak rather than a new one.
 
@@ -742,8 +741,7 @@ class RideView extends WatchUi.MapTrackView {
         return HrZones.isUsable(z as Array<Number>) ? (z as Array<Number>) : null;
     }
 
-    //! From core, not from Activity.Info. The view does not read sensors
-    //! (KEV-73): everything on screen and every alert now describes the same
+    //! From core, not from Activity.Info. The view does not read sensors: everything on screen and every alert now describes the same
     //! instant because both read the same cached value.
     private function _hrValue(info as Activity.Info or Null) as Number or Null {
         return _state.heartRate();
@@ -751,7 +749,7 @@ class RideView extends WatchUi.MapTrackView {
 
     //! 1-based zone, or null when we cannot say. The walk itself lives in
     //! HrZones so it can be tested against a known array.
-    //! The zone for a given Activity.Info, for telemetry (KEV-100). The view
+    //! The zone for a given Activity.Info, for telemetry. The view
     //! already owns the cached profile, and reading it twice from two places
     //! is how the tone and the screen end up describing different instants.
     public function hrZone(info as Activity.Info or Null) as Number or Null {
@@ -850,7 +848,7 @@ class RideView extends WatchUi.MapTrackView {
 //!
 //! It was private and reachable only through a rendered screen: UserProfile is
 //! not injectable, so the only way to ask "what zone does 148 land in" was to
-//! look at the panel -- which is how KEV-99 survived. Taking the array as an
+//! look at the panel -- which is how that bug survived. Taking the array as an
 //! argument makes every boundary assertable without a simulator; RideView keeps
 //! the caching and the profile read.
 module HrZones {

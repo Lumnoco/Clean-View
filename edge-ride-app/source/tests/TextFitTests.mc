@@ -2,7 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Street-name clipping (KEV-95), against a real Dc.
+//! Street-name clipping, against a real Dc.
 //!
 //! Tests get device font metrics from `Graphics.createBufferedBitmap`, so these
 //! measure what the panel measures rather than a stand-in.
@@ -95,7 +95,7 @@ function textfit_boundsAVeryLongName(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- KEV-107: the route picker clips names too ------------------------------
+// -- the route picker clips names too ------------------------------
 
 //! `Menu2` clips a long row label itself, mid-word and hard against the pixel
 //! edge, so nothing says the name continues -- a real row read `Hilary has

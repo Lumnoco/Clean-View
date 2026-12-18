@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Tests for Alerts (KEV-44).
+//! Tests for Alerts.
 //!
 //! These assert on `lastEvents()` rather than on sound, and run the alert
 //! object silent. What matters is *when* a tone is decided on; which tone comes
@@ -302,9 +302,9 @@ function alerts_radarReportsBothDirections(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- radar threat (KEV-49) ----------------------------------------------------
+// -- radar threat ----------------------------------------------------
 
-//! The alert this whole issue exists for. Before KEV-49 the sensor connecting
+//! The alert the fast-approach tone exists for. Before the fix the sensor connecting
 //! made a sound and a car closing at speed made none.
 (:test)
 function alerts_carClosingFastAlerts(logger as Test.Logger) as Boolean {
@@ -429,7 +429,7 @@ function alerts_resetForgetsEveryTransition(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// -- turns (KEV-96) -----------------------------------------------------------
+// -- turns -----------------------------------------------------------
 
 //! The alert this issue exists for: a junction that reaches a rider who is not
 //! looking down.

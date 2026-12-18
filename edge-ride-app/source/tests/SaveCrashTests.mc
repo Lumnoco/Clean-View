@@ -3,7 +3,7 @@ import Toybox.ActivityRecording;
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Reproducing the field-test crash (KEV-101, KEV-102).
+//! Reproducing the field-test crash.
 //!
 //! Both ways of ending a ride crashed on the device on 2026-08-24. These drive
 //! the whole lifecycle through RideRecorder against a *real* session in the
@@ -92,7 +92,7 @@ function savecrash_secondRideAfterASave(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! The actual field crash, 2026-08-24 (KEV-102).
+//! The actual field crash, 2026-08-24.
 //!
 //! The trace pointed at RideLog._set, one tick *after* the ride ended:
 //!

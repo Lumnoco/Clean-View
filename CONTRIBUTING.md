@@ -71,8 +71,9 @@ Read `ARCHITECTURE.md`. Several decisions there were settled by experiment
 (notably that data fields cannot render maps) and should not be reopened without
 new evidence.
 
-## Linear first
+## Issues and pull requests
 
-Every change starts as a Linear issue in the **Garmin Ride App** project and is
-done against it — including small fixes. See `CLAUDE.md` for what belongs in the
-issue and why.
+This is a personal project built for one rider's hardware, so it isn't set up
+for outside contributions. Bug reports and questions are welcome as GitHub
+Issues. If you open a pull request, say what you measured: in this project, a
+claim backed by a number beats a claim backed by an argument.

@@ -3,7 +3,7 @@ import Toybox.Lang;
 
 //! Clipping a street name to the space available.
 //!
-//! Split out of RideView so it can be driven by a test (KEV-95). It is the
+//! Split out of RideView so it can be driven by a test. It is the
 //! prime suspect in a crash seen once on route load and never reproduced, and
 //! it was unreachable from the suite: private, and only executed when a route
 //! has cues *and* the current cue carries a name -- which is exactly "load a

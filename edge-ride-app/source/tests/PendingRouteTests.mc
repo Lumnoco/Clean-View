@@ -2,7 +2,7 @@ import Toybox.Activity;
 import Toybox.Lang;
 import Toybox.Test;
 
-//! The pending-route handoff (KEV-103).
+//! The pending-route handoff.
 //!
 //! A downloaded route is stashed, not applied: building it runs Douglas-Peucker
 //! and a ~4000-sample climb profile, which exceeds the watchdog inside the

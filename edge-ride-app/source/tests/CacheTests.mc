@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! The route cache (KEV-68).
+//! The route cache.
 //!
 //! The case these exist for is the one `STATUS.md` calls the normal case and
 //! the app could not serve: a rider at a trailhead, no phone signal, possibly
@@ -194,7 +194,7 @@ function cache_replaysWithoutTheNetwork(logger as Test.Logger) as Boolean {
 (:test)
 function cache_loadsWithNoProxyConfiguredAtAll(logger as Test.Logger) as Boolean {
     // The trailhead. No URL, no token, no phone -- which is also the state a
-    // first run against a dead proxy is in. Before KEV-68 this was the one case
+    // first run against a dead proxy is in. Before the cache this was the one case
     // the app could not serve, while the docs said it was the normal one.
     var store = new FakeStore();
     _fillCache(store, 9, 2, [] as Array);

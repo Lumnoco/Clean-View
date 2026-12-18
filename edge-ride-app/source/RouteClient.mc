@@ -241,7 +241,7 @@ class RouteClient {
         var d = data as Dictionary;
         _chunks = numberOf(d["chunks"], 0);
         // The manifest's own total, handed on for comparison against the sum
-        // the device is about to make of the same points (KEV-106).
+        // the device is about to make of the same points.
         var total = d["totalDistance"];
         if (total instanceof Lang.Number || total instanceof Lang.Float) {
             (_listener as RouteListener).onRouteTotal((total as Numeric).toFloat());
@@ -719,7 +719,7 @@ class RouteListener {
 
     //! The proxy's own total for this route, in metres, from the manifest.
     //!
-    //! Reported rather than used (KEV-106). The proxy measures the *simplified*
+    //! Reported rather than used. The proxy measures the *simplified*
     //! polyline, in its own flat-earth frame, and remaps the cue distances into
     //! that same frame -- so this is the frame every turn instruction is
     //! expressed in. The device then sums the same points again in its own

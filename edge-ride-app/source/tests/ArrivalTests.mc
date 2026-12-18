@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Tests for Core.Arrival (KEV-37).
+//! Tests for Core.Arrival.
 
 (:test)
 function arrival_nullBeforeEnoughData(logger as Test.Logger) as Boolean {
@@ -62,7 +62,7 @@ function arrival_convergesEarly(logger as Test.Logger) as Boolean {
     return true;
 }
 
-//! Edge case named in KEV-37: stopped time must not corrupt the average.
+//! Edge case: stopped time must not corrupt the average.
 (:test)
 function arrival_stopsDoNotCorruptTheAverage(logger as Test.Logger) as Boolean {
     var a = new Core.Arrival(null);

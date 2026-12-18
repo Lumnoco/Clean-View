@@ -58,7 +58,7 @@ function fixtureZigzag(n as Number, amplitudeDeg as Double) as Array<Double> {
     return out;
 }
 
-// -- elevation fixtures (KEV-36) ----------------------------------------------
+// -- elevation fixtures ----------------------------------------------
 //
 // The routes below are all the same dead-straight northward line; only the
 // altitude varies, because climb detection is a function of the profile alone.

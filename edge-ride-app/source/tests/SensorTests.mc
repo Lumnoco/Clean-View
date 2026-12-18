@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Gear and heart rate on the core contract (KEV-73).
+//! Gear and heart rate on the core contract.
 //!
 //! These used to be read straight from `Activity.Info` by `RideView` *and* by
 //! `Alerts`, which was the one place the two-track architecture was not true:
@@ -57,8 +57,7 @@ function sensors_theGearAlertReadsTheSameValueAsTheScreen(logger as Test.Logger)
     // Startup gear is never an alert, so the first update just seeds it.
     //
     // Asserted on the gear bit rather than on an empty mask: the demo carries a
-    // stand-in cue 300 m ahead, so update() legitimately fires a turn tone here
-    // (KEV-96). A test that demands total silence is really asserting that no
+    // stand-in cue 300 m ahead, so update() legitimately fires a turn tone here. A test that demands total silence is really asserting that no
     // other feature exists.
     a.update(s, null);
     Test.assertMessage((a.lastEvents() & Alerts.EVENT_GEAR_LIMIT) == 0,

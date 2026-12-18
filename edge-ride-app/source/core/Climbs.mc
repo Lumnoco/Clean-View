@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-//! Climb detection over a route's elevation profile (KEV-36).
+//! Climb detection over a route's elevation profile.
 //!
 //! No Graphics, no WatchUi: this is arithmetic over an elevation profile
 //! expressed in metres of distance along the route, which is what makes it
@@ -126,7 +126,7 @@ module Core {
         //! 400 or 4000 samples" — and that is why 4000 was kept. It cannot have
         //! been measured: `initialize` did not read `:maxSamples`, so
         //! `perf_climbGridSizeDominates` built the default grid twice and
-        //! compared 4000 against itself (KEV-76). The option is parsed now, so
+        //! compared 4000 against itself. The option is parsed now, so
         //! the test finally varies what it names, but nobody has run it since.
         //!
         //! To settle it: `./dev.sh test app`, read the
@@ -202,7 +202,7 @@ module Core {
                 }
                 // Read, not ignored: `perf_climbGridSizeDominates` passes this
                 // to compare grid sizes, and while it was unparsed the test
-                // silently compared the default with itself (KEV-76).
+                // silently compared the default with itself.
                 if (options.hasKey(:maxSamples)) {
                     _maxSamples = (options[:maxSamples] as Numeric).toNumber();
                 }

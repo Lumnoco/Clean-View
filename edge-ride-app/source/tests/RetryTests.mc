@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-//! Retry behaviour for the route download (KEV-69).
+//! Retry behaviour for the route download.
 //!
 //! The case these exist for: a rider at a trailhead on a phone-tethered link,
 //! part-way through a multi-chunk download, when the phone connection drops for
@@ -391,7 +391,7 @@ function retry_abandonsAScheduledRetryWhenItGivesUp(logger as Test.Logger) as Bo
 }
 
 
-// -- KEV-106: the manifest's own total is not thrown away ---------------------
+// -- the manifest's own total is not thrown away ---------------------
 
 //! Three totals describe one route and the rider is shown two of them: the
 //! picker row carries RideWithGPS's, measured on the original track, and the

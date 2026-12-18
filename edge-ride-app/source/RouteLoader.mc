@@ -20,7 +20,7 @@ class RouteLoader extends RouteListener {
     private var _cached as Boolean = false;
 
     //! The two totals this route was advertised with, for the comparison in
-    //! applyPending (KEV-106). Null when unknown: a cached route has no
+    //! applyPending. Null when unknown: a cached route has no
     //! manifest and no picker row behind it.
     private var _proxyTotal as Float or Null = null;
     private var _listedTotal as Float or Null = null;
@@ -38,8 +38,7 @@ class RouteLoader extends RouteListener {
     //! What the route picker said this route was, in metres -- RideWithGPS's
     //! own total for the *original* track, before the proxy simplified it.
     //!
-    //! The picker showed 10.6 MI for a route the ride screen then called 10.5
-    //! (KEV-106), and there are three totals in play that could explain it:
+    //! The picker showed 10.6 MI for a route the ride screen then called 10.5, and there are three totals in play that could explain it:
     //! this one, the proxy's simplified total, and the device's own sum. Two of
     //! them are frames the rider never sees named. Logging all three at load
     //! turns the argument into a number on the next ride.
@@ -75,7 +74,7 @@ class RouteLoader extends RouteListener {
     //! A rider standing at a trailhead watching "ROUTE 3/7" for four seconds
     //! has no way to tell a slow link from a dead one, and the pill is the only
     //! channel there is -- NO ROUTE PROXY and LOADING ROUTES are still styled
-    //! identically (KEV-90), so this has to read as different in *words*, not in
+    //! identically, so this has to read as different in *words*, not in
     //! colour. Numbered from 1 to match the progress text beside it.
     //! Telemetry, optional. Route events are the ones most worth having a
     //! timeline for: a retry at a trailhead and a slow build on a long route
@@ -145,7 +144,7 @@ class RouteLoader extends RouteListener {
         return true;
     }
 
-    //! The three totals, side by side, once per route (KEV-106).
+    //! The three totals, side by side, once per route.
     //!
     //! `listed` is RideWithGPS's, on the original track, and is what the picker
     //! row shows. `proxy` is the simplified polyline in the proxy's frame,

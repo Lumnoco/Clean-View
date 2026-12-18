@@ -76,7 +76,7 @@ class RideRecorder {
     //! destructively, and the caller is told it was refused.
     //!
     //! The window is therefore: before the first start(), or after a save or a
-    //! discard. That is enough for a settings screen (KEV-54) to drive this
+    //! discard. That is enough for a settings screen to drive this
     //! without the screen having to know the recorder's internals.
     public function setSubSport(subSport as Number or Activity.SubSport) as Boolean {
         if (_session != null) { return false; }

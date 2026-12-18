@@ -115,7 +115,7 @@ module Core {
         private var _maxJumpM as Float = 250.0;
 
         //! How often the full scan is allowed to run while the rider is beyond
-        //! `_rescanThreshold` (KEV-67).
+        //! `_rescanThreshold`.
         //!
         //! The threshold alone made the fallback fire *every tick* for as long
         //! as the excursion lasted: the local result is beyond it, so the whole
@@ -318,7 +318,7 @@ module Core {
         //! still exceeds the point budget, again at a doubled tolerance until it
         //! fits. Memory is a hard constraint; fidelity is a preference.
         //!
-        //! **No downloaded route reaches the Douglas-Peucker branch** (KEV-75).
+        //! **No downloaded route reaches the Douglas-Peucker branch**.
         //! `RouteLoader.applyPending` passes `:decimate => false`, because the
         //! proxy has already simplified at 3 m -- and simplifying twice costs
         //! watchdog budget to lose fidelity that was already paid for. On device
@@ -616,7 +616,7 @@ module Core {
             _nearDist = geoDistance(latP, lonP, _nearLat, _nearLon);
         }
 
-        //! Is the whole route worth scanning again this update? (KEV-67)
+        //! Is the whole route worth scanning again this update?
         //!
         //! Called only when the local match is beyond `_rescanThreshold`, and
         //! it counts the ticks spent there, so it must be called exactly once
@@ -643,7 +643,7 @@ module Core {
 
         //! How many whole-route scans `locate()` has run. Exists so a test can
         //! assert on the *cadence* of the fallback rather than on its timing,
-        //! which is what KEV-67 is actually about.
+        //! which is what the scan throttle is actually about.
         public function fullScanCount() as Number {
             return _fullScans;
         }

@@ -12,7 +12,7 @@ module RoutePicker {
     //! The font `Menu2` draws a row label in is not exposed, so the width a
     //! name has to fit into can only be approximated. `FONT_MEDIUM` is the
     //! closest match to what the Edge renders, measured against the row that
-    //! exposed this (KEV-107).
+    //! exposed this.
     const LABEL_FONT = Graphics.FONT_MEDIUM;
 
     //! Left inset plus right margin of a Menu2 row, by eye off a screenshot.
@@ -84,14 +84,14 @@ module RoutePicker {
     //! preference. A picker row that disagrees with the ride screen about how
     //! long a route is undermines both.
     //! The distance here is **RideWithGPS's**, measured on the original track,
-    //! and deliberately so (KEV-106).
+    //! and deliberately so.
     //!
     //! It does not match the ride screen, which sums the simplified points the
     //! proxy actually delivers: measured on a 48.8 km route, 48,956 m listed
     //! against 48,822 m built -- 134 m, 0.27%, and enough to print 30.4 MI here
     //! and 30.3 there. That is simplification, not a bug, and it is not worth
     //! fixing in either direction. The proxy would have to prepare every listed
-    //! route to report a simplified total, which is the eleven-fetch cost KEV-70
+    //! route to report a simplified total, which is the eleven-fetch cost
     //! exists to avoid, and the device has no total of its own until after the
     //! rider has already chosen. This is the number they know from their own
     //! route library, which is the right one on the screen where a route is
