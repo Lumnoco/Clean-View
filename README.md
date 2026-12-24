@@ -1,4 +1,4 @@
-# Garmin Ride
+# Clean View
 
 A custom Connect IQ ride experience for the Garmin Edge 540, plus a watch face
 for the Venu 4.
